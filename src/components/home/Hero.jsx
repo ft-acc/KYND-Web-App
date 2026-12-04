@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { useState, useEffect, useMemo } from 'react'
 import { MapPin, ArrowRight, ShieldCheck } from 'lucide-react'
 import { API_ORIGIN as API_BASE } from '../../lib/api'
+import OptimizedImage from '../OptimizedImage'
 
 const peopleImage = (name) =>
   import.meta.env.BASE_URL + 'images/people/' + encodeURIComponent(name)
@@ -136,43 +137,41 @@ export default function Hero() {
     : FALLBACK_CITIES
 
   return (
-    <section className="relative overflow-hidden bg-warmlinen md:h-[720px]">
-      {/* ---------------- Tablet / desktop (unchanged) ---------------- */}
-      <div className="hidden md:block md:h-full">
-        <div className="absolute top-16 right-0 h-[calc(100%-4rem)] w-1/2">
-          <img
-            src={peopleImage('women child.png')}
-            alt="A parent and child caring for a plant together"
-            className="w-full h-full object-cover object-[70%_center]"
-            draggable="false"
-          />
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{ backgroundImage: overlay('40%', '8%', '12%', '8%') }}
-          />
-        </div>
-
-        <div className="max-w-7xl mx-auto px-6 md:px-10 relative z-10 md:h-full">
-          <div className="flex flex-col md:justify-center md:h-full pt-28 md:pt-32 pb-12 md:pb-0">
-            <div className="md:w-1/2 text-left">
-              <h1 className="font-heading text-4xl md:text-5xl lg:text-6xl font-extrabold tracking-tight text-charcoal leading-[1.05]">
-                Trusted help for<br />
-                <span className="text-terracotta">life's moments.</span>
-              </h1>
-              <p className="mt-4 text-base md:text-lg font-semibold text-charcoal max-w-sm mx-0">
-                Professional. Background-checked.<br /> Human.
-              </p>
-            </div>
-
-            <div className="md:w-1/2 mt-6 md:mt-0 space-y-5">
-              {/* <LocationSearch cities={cities} /> */}
-
-              <div className="inline-flex items-start gap-2.5 rounded-full bg-sage/10 border border-sage/20 px-4 py-3 max-w-md text-left mx-0">
-                <ShieldCheck className="w-5 h-5 text-sage shrink-0 mt-0.5" />
-                <p className="text-sm text-warmgrey">
-                  Every pro is verified and insured so you can feel at ease.
+    <section className="relative overflow-hidden bg-warmlinen">
+      {/* ---------------- Tablet / desktop: aligned inside max-w-5xl container ---------------- */}
+      <div className="hidden md:block pt-28 pb-10">
+        <div className="max-w-5xl mx-auto px-4">
+          <div className="grid grid-cols-2 gap-8 lg:gap-10 items-center py-4 lg:py-6">
+            <div className="text-left space-y-6">
+              <div>
+                <h1 className="font-heading text-4xl lg:text-5xl font-extrabold tracking-tight text-charcoal leading-[1.06]">
+                  Trusted help for<br />
+                  <span className="text-terracotta">life's moments.</span>
+                </h1>
+                <p className="mt-4 text-base lg:text-lg font-semibold text-charcoal max-w-sm">
+                  Professional. Background-checked.<br /> Human.
                 </p>
               </div>
+
+              <div className="inline-flex items-start gap-2.5 rounded-full bg-sage/10 border border-sage/20 px-4 py-3 max-w-md text-left">
+                <ShieldCheck className="w-5 h-5 text-sage shrink-0 mt-0.5" />
+                <p className="text-sm text-warmgrey">
+                  Every field agent is verified and insured so you can feel at ease.
+                </p>
+              </div>
+            </div>
+
+            <div className="relative rounded-3xl overflow-hidden bg-warmlinen aspect-[4/3] shadow-soft ring-1 ring-black/5">
+              <OptimizedImage
+                src={peopleImage('women child.png')}
+                alt="A parent and child caring for a plant together"
+                className="w-full h-full object-cover object-[70%_center]"
+                draggable="false"
+              />
+              <div
+                className="absolute inset-0 pointer-events-none"
+                style={{ backgroundImage: overlay('18%', '6%', '10%', '6%') }}
+              />
             </div>
           </div>
         </div>
@@ -182,7 +181,7 @@ export default function Hero() {
       <div className="md:hidden relative flex flex-col min-h-[calc(100svh_-_5.5rem_-_var(--safe-top)_-_var(--safe-bottom))]">
         {/* Hero image sits behind the content and melts into the linen background */}
         <div className="absolute inset-x-0 bottom-0 top-[20%] pointer-events-none select-none">
-          <img
+          <OptimizedImage
             src={peopleImage('women child.png')}
             alt="A parent and child caring for a plant together"
             className="w-full h-full object-cover object-[44%_14%]"
