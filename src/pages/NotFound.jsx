@@ -5,7 +5,7 @@ import Seo from '../components/Seo'
 export default function NotFound() {
   return (
     <div>
-      <Seo title="Page not found" description="The page you're looking for doesn't exist." path="/404" noindex />
+      <Seo title="Page not found" description="The page you're looking for doesn't exist." path="/404" noindex statusCode={404} />
       <section className="min-h-[70vh] flex items-center bg-warmlinen">
         <div className="max-w-xl mx-auto px-6 py-24 text-center">
           <KyndLogo className="w-16 h-16 mx-auto" />

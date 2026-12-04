@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 const PORT = Number(process.env.SSR_PORT || 4173)
 const HOST = process.env.SSR_HOST || '127.0.0.1'
 const APP_BASE = (process.env.APP_BASE || '').replace(/\/+$/, '')
+const SITE_URL = (process.env.VITE_SITE_URL || 'https://kyndpro.com').replace(/\/+$/, '')
 const SSR_API_BASE = (process.env.SSR_API_BASE || 'http://127.0.0.1:3001/api').replace(/\/+$/, '')
 const HTML_PATH = process.env.SSR_HTML_PATH || path.resolve(process.cwd(), 'dist/index.html')
 const ENTRY_PATH = process.env.SSR_ENTRY_PATH || path.resolve(process.cwd(), 'dist/server/entry-server.js')
@@ -38,6 +39,58 @@ async function getCatalogData() {
   return inflight
 }
 
+function xmlEscape(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+}
+
+function buildSitemapXml(initialData) {
+  const staticPaths = [
+    { path: '/', priority: '1.0', changefreq: 'daily' },
+    { path: '/services', priority: '0.9', changefreq: 'daily' },
+    { path: '/cities', priority: '0.8', changefreq: 'weekly' },
+    { path: '/about', priority: '0.7', changefreq: 'monthly' },
+    { path: '/frequently-asked-questions', priority: '0.7', changefreq: 'monthly' },
+    { path: '/support', priority: '0.6', changefreq: 'monthly' },
+    { path: '/tnc', priority: '0.3', changefreq: 'yearly' },
+    { path: '/privacy-policy', priority: '0.3', changefreq: 'yearly' },
+    { path: '/cancellation-policy', priority: '0.3', changefreq: 'yearly' },
+  ]
+
+  const urls = [...staticPaths]
+  const seen = new Set(staticPaths.map((u) => u.path))
+
+  for (const s of initialData?.services || []) {
+    if (!s?.slug) continue
+    const p = `/services/${s.slug}`
+    if (seen.has(p)) continue
+    seen.add(p)
+    urls.push({ path: p, priority: '0.85', changefreq: 'weekly' })
+  }
+
+  for (const c of initialData?.cities || []) {
+    if (!c?.slug) continue
+    const p = `/cities/${c.slug}`
+    if (seen.has(p)) continue
+    seen.add(p)
+    urls.push({ path: p, priority: '0.75', changefreq: 'weekly' })
+  }
+
+  const today = new Date().toISOString().slice(0, 10)
+  const items = urls
+    .map(
+      (u) =>
+        `  <url>\n    <loc>${xmlEscape(`${SITE_URL}${APP_BASE}${u.path}`)}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`
+    )
+    .join('\n')
+
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${items}\n</urlset>\n`
+}
+
 function injectSsr(html, { appHtml, headHtml, initialData }) {
   let out = html
   if (headHtml) {
@@ -53,17 +106,37 @@ function injectSsr(html, { appHtml, headHtml, initialData }) {
 
 const server = http.createServer(async (req, res) => {
   const url = req.url || '/'
-  if (url === '/__ssr_health') {
+  const pathname = url.split('?')[0]
+
+  if (pathname === '/__ssr_health') {
     res.writeHead(200, { 'Content-Type': 'text/plain' })
     res.end('ok')
     return
   }
 
+  if (pathname === `${APP_BASE}/sitemap.xml` || pathname === '/sitemap.xml') {
+    try {
+      const initialData = await getCatalogData()
+      const xml = buildSitemapXml(initialData)
+      res.writeHead(200, {
+        'Content-Type': 'application/xml; charset=utf-8',
+        'Cache-Control': 'public, max-age=3600',
+      })
+      res.end(xml)
+      return
+    } catch (err) {
+      console.error('[SSR] Sitemap error:', err)
+      res.writeHead(500, { 'Content-Type': 'text/plain' })
+      res.end('Unable to generate sitemap')
+      return
+    }
+  }
+
   try {
     const initialData = await getCatalogData()
-    const { appHtml, headHtml } = render(url, { basename: APP_BASE, initialData })
+    const { appHtml, headHtml, statusCode } = render(url, { basename: APP_BASE, initialData })
     const html = injectSsr(template, { appHtml, headHtml, initialData })
-    res.writeHead(200, {
+    res.writeHead(statusCode || 200, {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-cache',
     })

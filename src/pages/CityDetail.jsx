@@ -7,7 +7,9 @@ import { iconForService } from '../lib/serviceIcon'
 import { slugify } from '../lib/catalogCategories'
 import { API_BASE, serviceImageUrl, staticAssetUrl } from '../lib/api'
 import Seo from '../components/Seo'
+import OptimizedImage from '../components/OptimizedImage'
 import { breadcrumbSchema } from '../lib/schema'
+import { useSsrContext } from '../context/SsrContext'
 // import { DownloadCta } from './Home'
 
 /* ---------- City hero ---------- */
@@ -48,7 +50,7 @@ const CityHero = ({ city }) => (
 
         {/* city image tile */}
         <div className="w-full md:w-[260px] aspect-[4/3] rounded-3xl overflow-hidden bg-warmlinen shadow-soft relative">
-          <img
+          <OptimizedImage
             src={city.img?.startsWith('/images/') ? staticAssetUrl(city.img) : city.img}
             alt={city.name}
             className="absolute inset-0 w-full h-full object-cover"
@@ -107,7 +109,7 @@ const ServiceTile = ({ s }) => {
     >
       <div className="w-full aspect-square rounded-xl overflow-hidden bg-warmlinen grid place-items-center">
         {s.img && !imgFailed ? (
-          <img
+          <OptimizedImage
             src={s.img}
             alt={s.name}
             loading="lazy"
@@ -188,8 +190,12 @@ const ServicesInCity = ({ city }) => {
 
 export default function CityDetail() {
   const { slug } = useParams()
-  const [city, setCity] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const { initialData } = useSsrContext()
+  const seededCity = Array.isArray(initialData?.cities)
+    ? initialData.cities.find((c) => c.slug === String(slug || '').toLowerCase()) || null
+    : null
+  const [city, setCity] = useState(() => seededCity)
+  const [loading, setLoading] = useState(() => !seededCity)
   const [error, setError] = useState(null)
 
   useEffect(() => {

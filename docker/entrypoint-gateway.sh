@@ -88,6 +88,13 @@ cat >> /etc/nginx/conf.d/default.conf <<EOF
         try_files \$uri =404;
     }
 
+    location = ${BASE}/sitemap.xml {
+        proxy_pass http://127.0.0.1:4173;
+        proxy_http_version 1.1;
+        proxy_set_header Host              \$host;
+        proxy_set_header X-Forwarded-Proto \$forwarded_proto;
+    }
+
     location ${BASE}/ {
         try_files \$uri @ssr;
     }

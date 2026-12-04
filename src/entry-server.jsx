@@ -23,17 +23,30 @@ export async function prefetchInitialData(apiBase) {
     }
   }
 
-  const [rawCats, rawSubs, rawSvcs] = await Promise.all([
+  const [rawCats, rawSubs, rawSvcs, rawCities] = await Promise.all([
     getJson('/catalog/categories'),
     getJson('/catalog/subcategories'),
     getJson('/catalog/services'),
+    getJson('/cities'),
   ])
 
   const categories = rawCats.map(mapCategory)
   const subcategories = rawSubs.map(mapSubcategory)
   const services = rawSvcs.map(mapCatalogService)
-  if (!categories.length && !services.length) return null
-  return { categories, subcategories, services }
+  const cities = rawCities.map((c) => {
+    const name = String(c.cityName || c.name || '').trim()
+    return {
+      ...c,
+      id: c.id,
+      name,
+      cityName: name,
+      slug: name.toLowerCase().replace(/\s+/g, '-'),
+      tagline: c.tagline || `Trusted home & office services in ${name}.`,
+      areas: Array.isArray(c.areas) ? c.areas : [],
+    }
+  }).filter((c) => c.name)
+  if (!categories.length && !services.length && !cities.length) return null
+  return { categories, subcategories, services, cities }
 }
 
 function escapeHtml(str) {
@@ -96,6 +109,7 @@ export function render(url, { basename = '', initialData = null } = {}) {
   return {
     appHtml,
     headHtml: buildHeadTags(seoCollector),
+    statusCode: seoCollector.statusCode || 200,
     seo: seoCollector,
   }
 }

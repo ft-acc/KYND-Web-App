@@ -53,12 +53,14 @@ export default function Seo({
   image = DEFAULT_OG_IMAGE,
   type = 'website',
   noindex = false,
+  statusCode = 200,
   jsonLd,
 }) {
   const { seoCollector } = useSsrContext()
   const fullTitle = pageTitle(title) || DEFAULT_TITLE
   const url = absoluteUrl(path)
   const robots = noindex ? 'noindex, nofollow' : 'index, follow'
+  const resolvedImage = image && image.startsWith('/') ? absoluteUrl(image) : (image || DEFAULT_OG_IMAGE)
 
   // Capture head metadata synchronously during SSR.
   if (seoCollector) {
@@ -67,7 +69,8 @@ export default function Seo({
     seoCollector.url = url
     seoCollector.robots = robots
     seoCollector.type = type
-    seoCollector.image = image
+    seoCollector.image = resolvedImage
+    seoCollector.statusCode = statusCode
     seoCollector.jsonLd = jsonLd || null
   }
 
@@ -84,13 +87,13 @@ export default function Seo({
     upsertMeta('property', 'og:title', fullTitle)
     upsertMeta('property', 'og:description', description)
     upsertMeta('property', 'og:url', url)
-    upsertMeta('property', 'og:image', image)
+    upsertMeta('property', 'og:image', resolvedImage)
     upsertMeta('property', 'og:locale', 'en_SG')
 
     upsertMeta('name', 'twitter:card', 'summary_large_image')
     upsertMeta('name', 'twitter:title', fullTitle)
     upsertMeta('name', 'twitter:description', description)
-    upsertMeta('name', 'twitter:image', image)
+    upsertMeta('name', 'twitter:image', resolvedImage)
 
     if (Array.isArray(jsonLd)) {
       upsertJsonLd('kynd-jsonld-page', {

@@ -14,11 +14,14 @@ import {
 } from '@ionic/react'
 import { locationOutline, arrowForwardOutline } from 'ionicons/icons'
 import Seo from '../components/Seo'
+import { useSsrContext } from '../context/SsrContext'
 
 export default function Cities() {
   const navigate = useNavigate()
-  const [cities, setCities] = useState([])
-  const [loading, setLoading] = useState(true)
+  const { initialData } = useSsrContext()
+  const seededCities = Array.isArray(initialData?.cities) && initialData.cities.length > 0 ? initialData.cities : null
+  const [cities, setCities] = useState(() => seededCities || [])
+  const [loading, setLoading] = useState(() => !seededCities)
 
   useEffect(() => {
     const fetchCities = async () => {

@@ -11,6 +11,7 @@ import { API_BASE, apiFetch, appUrl } from '../lib/api'
 import { toSgtIsoFromParts } from '../lib/sgt'
 import { OFFERS, getStoredOffer, storeOffer, clearStoredOffer, computeDiscount, offerIsApplicable, validateReferralCode } from '../lib/offers'
 import Seo from '../components/Seo'
+import OptimizedImage from '../components/OptimizedImage'
 import MonthCalendar from '../components/MonthCalendar'
 import { serviceSchema, breadcrumbSchema } from '../lib/schema'
 import { usePrefillDetails, rememberedPayment } from '../lib/lastBooking'
@@ -420,7 +421,7 @@ const ServiceHero = ({ svc, title }) => {
     <section className="bg-warmlinen pb-6 sm:pb-8">
       <div className="relative w-full aspect-[4/3] sm:aspect-[3/2] lg:aspect-[16/9] min-h-[260px] max-h-[78vh] lg:max-h-[680px] overflow-hidden bg-lightstone">
         {heroSrc ? (
-          <img
+          <OptimizedImage
             src={heroSrc}
             alt={svc.name}
             fetchpriority="high"
@@ -1471,8 +1472,8 @@ const HowSoonPanel = ({ open, setOpen, summary, goToAddons, schedule, setSchedul
     setSchedule('recurring')
   }
 
-  // Wellness sessions: a non-recurring schedule is the "once" card.
-  const sessionPlanId = !wellnessMode ? null
+  // Wellness sessions: only highlight a plan card once the customer picks one.
+  const sessionPlanId = !wellnessMode || !schedule ? null
     : schedule === 'recurring'
       ? (recurrence.value === 'fourweekly' ? 'monthly' : recurrence.value === 'biweekly' ? 'biweekly' : 'weekly')
       : 'once'
@@ -1488,7 +1489,7 @@ const HowSoonPanel = ({ open, setOpen, summary, goToAddons, schedule, setSchedul
   const wellnessPickDate = (iso) => {
     setDate(iso)
     setTime('')
-    if (schedule === 'instant') setSchedule('scheduled')
+    if (!schedule || schedule === 'instant') setSchedule('scheduled')
     if (schedule === 'recurring' && (recurrence.value === 'weekly' || recurrence.value === 'biweekly')) {
       setRecurrence({ ...recurrence, days: [weekdayOf(iso)] })
     }
@@ -1544,6 +1545,9 @@ const HowSoonPanel = ({ open, setOpen, summary, goToAddons, schedule, setSchedul
           error={datetimeError && schedule === 'recurring'}
         />
       </div>
+      {!schedule && errors?.schedule && (
+        <p className="mt-3 text-xs font-medium text-red-600">{errors.schedule}</p>
+      )}
 
       {schedule === 'scheduled' && (
         <ScheduledPanel
@@ -1891,7 +1895,7 @@ export default function ServiceDetail() {
   const [appliedReferralCode, setAppliedReferralCode] = useState(null)
   const [promoError, setPromoError] = useState('')
   const [promoLoading, setPromoLoading] = useState(false)
-  const [schedule, setSchedule] = useState('scheduled')
+  const [schedule, setSchedule] = useState(null)
   const [date, setDate] = useState('')
   const [time, setTime] = useState('')
   const [recurrence, setRecurrence] = useState({ type: 'preset', value: 'weekly' })
@@ -2277,7 +2281,7 @@ export default function ServiceDetail() {
   const quotePayload = {
     items: quoteItems,
     addOns: quoteAddOns,
-    schedule,
+    schedule: schedule || 'scheduled',
     recurrence: schedule === 'recurring' ? recurrence : null,
     scheduledAt: quoteScheduledAt,
     offer: selectedOffer,
@@ -2333,7 +2337,7 @@ export default function ServiceDetail() {
 
   const quoteMatchesCurrent = serverQuote?.key === quoteKey
   const planTotal = quoteMatchesCurrent ? Number(serverQuote.data.total) : discountedPrice
-  const planDiscount = quoteMatchesCurrent ? Number(serverQuote.data.discount) : totalDiscount
+  const planDiscountAmount = quoteMatchesCurrent ? Number(serverQuote.data.discount) : totalDiscount
   // Every selected service happens in the same visit, so the slot has to be
   // long enough for all of them.
   const serviceDuration = selectedServices.reduce((sum, s) => sum + (parseDurationMinutes(s.duration) || 60), 0) || 60
@@ -2375,14 +2379,51 @@ export default function ServiceDetail() {
 
   const isValidPincode = (v) => /^\d{6}$/.test(v)
 
+  const draftStorageKey = `kynd.bookingDraft:${location.pathname}`
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(draftStorageKey)
+      if (!raw) return
+      const d = JSON.parse(raw)
+      sessionStorage.removeItem(draftStorageKey)
+      if (d.schedule !== undefined) setSchedule(d.schedule)
+      if (d.date) setDate(d.date)
+      if (d.time) setTime(d.time)
+      if (d.recurrence) setRecurrence(d.recurrence)
+      if (d.homeSize) setHomeSize(d.homeSize)
+      if (d.cleaners) setCleaners(d.cleaners)
+      if (d.officeSize) setOfficeSize(d.officeSize)
+      if (d.officeHours) setOfficeHours(d.officeHours)
+      if (d.name) setName(d.name)
+      if (d.phone) setPhone(d.phone)
+      if (d.address) setAddress(d.address)
+      if (d.city) setCity(d.city)
+      if (d.area) setArea(d.area)
+      if (d.pincode) setPincode(d.pincode)
+      if (d.notes) setNotes(d.notes)
+      if (d.pay) setPay(d.pay)
+      if (d.selectedAddons && typeof d.selectedAddons === 'object') setSelectedAddons(d.selectedAddons)
+      setOpenSections({ variant: false, how: false, addons: false, payment: true })
+    } catch {}
+  }, [draftStorageKey])
+
   const onSubmit = async (e) => {
     e.preventDefault()
     if (!token) {
+      try {
+        sessionStorage.setItem(draftStorageKey, JSON.stringify({
+          schedule, date, time, recurrence, homeSize, cleaners,
+          officeSize, officeHours, name, phone, address, city, area,
+          pincode, notes, pay, selectedAddons,
+        }))
+      } catch {}
       navigate('/login', { state: { from: location.pathname } })
       return
     }
     const nextErrors = {}
-    if (schedule !== 'instant' && (!date || !time)) nextErrors.datetime = 'Please pick a date & time'
+    if (!schedule) nextErrors.schedule = 'Please choose a booking option (ASAP, Scheduled, or Recurring).'
+    else if (schedule !== 'instant' && (!date || !time)) nextErrors.datetime = 'Please pick a date & time'
     if (!name.trim()) nextErrors.name = 'Required'
     if (!phone.trim()) nextErrors.phone = 'Required'
     else if (!isValidSingaporePhone(phone)) nextErrors.phone = 'Enter a valid Singapore mobile number'
@@ -2393,7 +2434,8 @@ export default function ServiceDetail() {
     else if (!isValidPincode(pincode.trim())) nextErrors.pincode = 'Enter a valid 6-digit postal code'
     if (Object.keys(nextErrors).length) {
       setErrors(nextErrors)
-      setOpenSections(prev => ({ ...prev, variant: false, how: !!nextErrors.datetime, addons: false, payment: !nextErrors.datetime }))
+      const needHow = Boolean(nextErrors.schedule || nextErrors.datetime)
+      setOpenSections(prev => ({ ...prev, variant: false, how: needHow, addons: false, payment: !needHow }))
       return
     }
     setErrors({})
@@ -2405,7 +2447,7 @@ export default function ServiceDetail() {
     const order = {
       items: quoteItems,
       total: planTotal,
-      discount: planDiscount,
+      discount: planDiscountAmount,
       offer: selectedOffer,
       referralCode: appliedReferralCode,
       addOns: quoteAddOns,
@@ -2466,11 +2508,13 @@ export default function ServiceDetail() {
           items: order.items,
           addOns: order.addOns || [],
           schedule: order.schedule,
+          cadence: order.cadence || null,
           recurrence: order.recurrence || null,
           scheduledAt: order.scheduledAt || null,
           offer: order.offer || null,
           referralCode: order.referralCode || null,
           contact: order.contact,
+          notes: order.notes || null,
           returnUrl: appUrl('/booking/confirmed'),
         }),
       })
@@ -2510,11 +2554,13 @@ export default function ServiceDetail() {
 
   const paymentSummary = city ? `${city}${area ? ', ' + area : ''} — ${pay === 'card' ? 'Card' : 'Cash'}` : 'Enter your details'
 
-  const howSummary = schedule === 'instant'
-    ? 'ASAP'
-    : schedule === 'scheduled'
-      ? wellnessMode ? 'One-time' : 'Scheduled'
-      : `Recurring (${cadence})`
+  const howSummary = !schedule
+    ? 'Choose a booking option'
+    : schedule === 'instant'
+      ? 'ASAP'
+      : schedule === 'scheduled'
+        ? wellnessMode ? 'One-time' : 'Scheduled'
+        : `Recurring (${cadence})`
 
   const variantTitle = houseMode ? 'Your home' : officeMode ? 'Your office' : wellnessMode ? 'How long?' : durationMode ? 'Duration' : roomMode ? 'Unit type' : primary.subcategory || 'Options'
   // Service names are variant labels ("One-Time Cleaning 2.0 hr",
@@ -2887,7 +2933,7 @@ export default function ServiceDetail() {
 
       <BookingBar
         price={planTotal}
-        discount={planDiscount}
+        discount={planDiscountAmount}
         submitting={submitting}
         disabled={!!token && (quoteLoading || !quoteMatchesCurrent)}
         quoteError={quoteError}
