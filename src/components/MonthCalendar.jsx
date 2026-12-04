@@ -4,10 +4,15 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10)
 
 /** Month grid, Monday first. Dates are 'YYYY-MM-DD' strings throughout. */
-export default function MonthCalendar({ value, minDate, canPick, isRepeat, onPick }) {
-  const [month, setMonth] = useState(() => (value || minDate).slice(0, 7))
-  useEffect(() => { if (value) setMonth(value.slice(0, 7)) }, [value])
-  const [y, m] = month.split('-').map(Number)
+const safeMonth = (raw) => {
+  const s = typeof raw === 'string' ? raw.slice(0, 7) : ''
+  return /^\d{4}-\d{2}$/.test(s) ? s : new Date().toISOString().slice(0, 7)
+}
+
+export default function MonthCalendar({ value, minDate = '', canPick, isRepeat, onPick }) {
+  const [month, setMonth] = useState(() => safeMonth(value || minDate))
+  useEffect(() => { if (value) setMonth(safeMonth(value)) }, [value])
+  const [y, m] = safeMonth(month).split('-').map(Number)
   const firstMs = Date.UTC(y, m - 1, 1)
   const daysIn = new Date(Date.UTC(y, m, 0)).getUTCDate()
   const lead = (new Date(firstMs).getUTCDay() + 6) % 7
@@ -16,7 +21,8 @@ export default function MonthCalendar({ value, minDate, canPick, isRepeat, onPic
     ...Array.from({ length: daysIn }, (_, i) => isoDay(firstMs + i * 86400000))
   ]
   const shift = (n) => setMonth(isoDay(Date.UTC(y, m - 1 + n, 1)).slice(0, 7))
-  const canPrev = month > minDate.slice(0, 7)
+  const minMonth = safeMonth(minDate)
+  const canPrev = safeMonth(month) > minMonth
   const repeatOf = isRepeat || (() => false)
   return (
     <div className="rounded-3xl border border-lightstone bg-white p-4">
