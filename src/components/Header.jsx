@@ -31,7 +31,6 @@ function AuthButton({ compact = false }) {
   }, [open])
 
   if (!isAuthenticated) {
-    const base = import.meta.env.BASE_URL
     return (
       <div ref={containerRef} className="relative" onMouseEnter={onEnter} onMouseLeave={onLeave}>
         <button
@@ -59,8 +58,8 @@ function AuthButton({ compact = false }) {
                   <span className="block text-[11px] text-warmgrey leading-tight mt-0.5">Book &amp; manage services</span>
                 </span>
               </Link>
-              <a
-                href={`${base}vendor/login`}
+              <Link
+                to="/login?role=vendor"
                 onClick={() => setOpen(false)}
                 className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-accent-50 group transition"
               >
@@ -71,9 +70,9 @@ function AuthButton({ compact = false }) {
                   <span className="block text-sm font-semibold text-charcoal group-hover:text-terracotta leading-tight transition">Vendor login</span>
                   <span className="block text-[11px] text-warmgrey leading-tight mt-0.5">Partner dashboard</span>
                 </span>
-              </a>
-              <a
-                href={`${base}provider/login`}
+              </Link>
+              <Link
+                to="/login?role=provider"
                 onClick={() => setOpen(false)}
                 className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-accent-50 group transition"
               >
@@ -84,7 +83,7 @@ function AuthButton({ compact = false }) {
                   <span className="block text-sm font-semibold text-charcoal group-hover:text-terracotta leading-tight transition">Provider login</span>
                   <span className="block text-[11px] text-warmgrey leading-tight mt-0.5">Field agent portal</span>
                 </span>
-              </a>
+              </Link>
             </div>
           </div>
         )}
