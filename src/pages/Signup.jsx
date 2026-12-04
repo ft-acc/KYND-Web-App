@@ -18,7 +18,7 @@ const safeRedirect = (target, fallback = '/') => {
 const SIGNUP_TABS = [
   { id: 'customer', label: 'Customer', emailPlaceholder: 'you@example.com' },
   { id: 'vendor', label: 'Vendor', emailPlaceholder: 'partner@company.com' },
-  { id: 'provider', label: 'Provider', emailPlaceholder: 'agent@company.com' },
+  { id: 'provider', label: 'Kynd Professional', emailPlaceholder: 'pro@company.com' },
 ]
 
 const VALID_TABS = new Set(SIGNUP_TABS.map(t => t.id))
@@ -177,7 +177,7 @@ export default function Signup() {
         <div
           role="tablist"
           aria-label="Account type"
-          className="mt-5 grid grid-cols-3 border-b border-lightstone"
+          className="mt-5 flex items-center gap-1 rounded-lg bg-warmlinen p-1 border border-lightstone/70"
         >
           {SIGNUP_TABS.map((tab) => {
             const isActive = role === tab.id
@@ -188,10 +188,10 @@ export default function Signup() {
                 role="tab"
                 aria-selected={isActive}
                 onClick={() => switchRole(tab.id)}
-                className={`pb-2.5 text-sm text-center border-b-2 -mb-px transition ${
+                className={`flex-1 whitespace-nowrap rounded-md py-2 px-2.5 text-xs sm:text-[13px] text-center transition ${
                   isActive
-                    ? 'border-terracotta font-semibold text-charcoal'
-                    : 'border-transparent font-medium text-warmgrey hover:text-charcoal'
+                    ? 'bg-white font-semibold text-charcoal shadow-sm'
+                    : 'font-medium text-warmgrey hover:text-charcoal'
                 }`}
               >
                 {tab.label}

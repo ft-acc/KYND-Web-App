@@ -3,9 +3,9 @@ import KyndWordmark from './KyndWordmark'
 
 export default function AuthShell({ children }) {
   return (
-    <section className="pt-28 md:pt-32 pb-24 min-h-screen bg-warmlinen">
-      <div className="max-w-[420px] mx-auto px-4 sm:px-0">
-        <div className="mb-6 text-center">
+    <section className="pt-20 md:pt-24 pb-20 min-h-screen bg-warmlinen">
+      <div className="max-w-[460px] mx-auto px-4 sm:px-0">
+        <div className="mb-4 text-center">
           <Link to="/" className="inline-block">
             <KyndWordmark className="text-3xl" />
           </Link>

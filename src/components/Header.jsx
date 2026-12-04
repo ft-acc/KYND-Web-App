@@ -80,8 +80,8 @@ function AuthButton({ compact = false }) {
                   <Briefcase className="w-4 h-4" />
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-sm font-semibold text-charcoal group-hover:text-terracotta leading-tight transition">Provider login</span>
-                  <span className="block text-[11px] text-warmgrey leading-tight mt-0.5">Field agent portal</span>
+                  <span className="block text-sm font-semibold text-charcoal group-hover:text-terracotta leading-tight transition">Kynd Professional</span>
+                  <span className="block text-[11px] text-warmgrey leading-tight mt-0.5">Professional portal</span>
                 </span>
               </Link>
             </div>
