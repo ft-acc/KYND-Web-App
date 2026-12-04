@@ -267,6 +267,13 @@ export default function Hero() {
         <div className="max-w-5xl mx-auto px-4">
           <div className="grid grid-cols-2 gap-8 lg:gap-10 items-center py-4 lg:py-6">
             <div className="text-left space-y-5">
+              <div className="inline-flex items-center gap-2 rounded-full bg-sage/10 border border-sage/20 px-3.5 py-2 max-w-md text-left">
+                <ShieldCheck className="w-4 h-4 text-sage shrink-0" />
+                <p className="text-xs text-warmgrey leading-snug">
+                  Every field agent is verified and insured so you can feel at ease.
+                </p>
+              </div>
+
               <div>
                 <h1 className="font-heading text-4xl lg:text-5xl font-extrabold tracking-tight text-charcoal leading-[1.06]">
                   Trusted help for<br />
@@ -278,13 +285,6 @@ export default function Hero() {
               </div>
 
               <ServiceSearch items={searchItems} variant="desktop" />
-
-              <div className="inline-flex items-center gap-2 rounded-full bg-sage/10 border border-sage/20 px-3.5 py-2 max-w-md text-left">
-                <ShieldCheck className="w-4 h-4 text-sage shrink-0" />
-                <p className="text-xs text-warmgrey leading-snug">
-                  Every field agent is verified and insured so you can feel at ease.
-                </p>
-              </div>
             </div>
 
             <div className="relative overflow-hidden aspect-[4/3]">
@@ -319,22 +319,21 @@ export default function Hero() {
           />
         </div>
 
-        <div className="relative z-10 px-6 pt-[calc(76px_+_var(--safe-top))]">
+        <div className="relative z-10 px-6 pt-[calc(76px_+_var(--safe-top))] space-y-3">
+          <div className="inline-flex items-start gap-2 rounded-full bg-sage/15 border border-sage/25 backdrop-blur-[6px] px-3 py-1.5">
+            <ShieldCheck className="w-4 h-4 text-sage shrink-0 mt-0.5" />
+            <p className="text-xs text-warmgrey leading-snug">
+              Every field agent is verified and insured so you can feel at ease.
+            </p>
+          </div>
           <h1 className="font-heading font-extrabold tracking-tight text-charcoal leading-[0.98] text-[clamp(38px,12.2vw,52px)]">
             Trusted help for<br />
             <span className="text-terracotta">life’s moments.</span>
           </h1>
         </div>
 
-        <div className="relative z-10 mt-auto px-5 pt-12 pb-5 space-y-3">
+        <div className="relative z-10 mt-auto px-5 pt-12 pb-5">
           <ServiceSearch items={searchItems} variant="mobile" />
-
-          <div className="flex items-start gap-2.5 rounded-[18px] bg-sage/20 backdrop-blur-[6px] px-3.5 py-3">
-            <ShieldCheck className="w-4 h-4 text-sage shrink-0 mt-0.5" />
-            <p className="text-xs text-warmgrey leading-snug">
-              Every pro is verified and insured so you can feel at ease.
-            </p>
-          </div>
         </div>
       </div>
     </section>
