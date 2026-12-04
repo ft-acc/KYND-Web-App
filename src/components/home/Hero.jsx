@@ -161,7 +161,7 @@ export default function Hero() {
               </div>
             </div>
 
-            <div className="relative rounded-3xl overflow-hidden bg-warmlinen aspect-[4/3] shadow-soft ring-1 ring-black/5">
+            <div className="relative overflow-hidden aspect-[4/3]">
               <OptimizedImage
                 src={peopleImage('women child.png')}
                 alt="A parent and child caring for a plant together"
@@ -170,7 +170,7 @@ export default function Hero() {
               />
               <div
                 className="absolute inset-0 pointer-events-none"
-                style={{ backgroundImage: overlay('18%', '6%', '10%', '6%') }}
+                style={{ backgroundImage: overlay('22%', '14%', '18%', '14%') }}
               />
             </div>
           </div>
