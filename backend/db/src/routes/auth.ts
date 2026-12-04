@@ -393,7 +393,7 @@ router.post('/vendor-signup', async (req, res) => {
 
     const [existing] = await pool.query('SELECT id FROM vendor_users WHERE email = ?', [normalizedEmail]);
     if (Array.isArray(existing) && existing.length > 0) {
-      return res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
+      return res.status(409).json({ error: 'Unable to create account. Please check your details or sign in.' });
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
@@ -475,31 +475,24 @@ router.post('/provider-signup', async (req, res) => {
 
     const [existing] = await pool.query('SELECT id FROM service_providers WHERE email = ?', [normalizedEmail]);
     if (Array.isArray(existing) && existing.length > 0) {
-      return res.status(409).json({ error: 'A provider account with this email already exists. Please sign in.' });
+      return res.status(409).json({ error: 'Unable to create account. Please check your details or sign in.' });
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
     const [result] = await pool.query(
       `INSERT INTO service_providers (name, email, password_hash, mobile, services, city, status, pay_mode, pay_rate, is_team_lead)
-       VALUES (?, ?, ?, ?, '[]', ?, 'active', 'hour', 0.00, 0)`,
+       VALUES (?, ?, ?, ?, '[]', ?, 'inactive', 'hour', 0.00, 0)`,
       [cleanName, normalizedEmail, passwordHash, cleanMobile, cleanCity]
     );
     const providerId = (result as any).insertId;
-
-    const token = await createSessionToken({
-      id: providerId,
-      email: normalizedEmail,
-      role: 'provider',
-      name: cleanName,
-      sessionVersion: 1,
-    });
-    setSessionCookie(res, token, 'provider');
 
     return res.status(201).json({
       id: providerId,
       name: cleanName,
       email: normalizedEmail,
       role: 'provider',
+      pendingApproval: true,
+      message: 'Your Kynd Professional application has been received and is pending verification.',
     });
   } catch (error) {
     console.error('Provider signup error:', error);
@@ -523,17 +516,29 @@ function oauthCallbackUrl(req: any, provider: OAuthProvider, base: string): stri
   return `${origin}${base}api/auth/oauth/${provider}/callback`;
 }
 
+function oauthStateSecret(): string {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret || secret.length < 16) {
+    throw new Error('SESSION_SECRET environment variable is missing or too short (min 16 chars).');
+  }
+  return secret;
+}
+
 function signOAuthState(payload: { role: OAuthRole; base: string; exp: number }): string {
-  const secret = process.env.SESSION_SECRET || 'dev-oauth-state-secret';
   const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
-  const sig = crypto.createHmac('sha256', secret).update(encoded).digest('base64url');
+  const sig = crypto.createHmac('sha256', oauthStateSecret()).update(encoded).digest('base64url');
   return `${encoded}.${sig}`;
 }
 
 function verifyOAuthState(raw?: string): { role: OAuthRole; base: string } | null {
   if (!raw || !raw.includes('.')) return null;
   const [encoded, sig] = raw.split('.');
-  const secret = process.env.SESSION_SECRET || 'dev-oauth-state-secret';
+  let secret: string;
+  try {
+    secret = oauthStateSecret();
+  } catch {
+    return null;
+  }
   const expected = crypto.createHmac('sha256', secret).update(encoded).digest('base64url');
   if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
     return null;
@@ -636,6 +641,9 @@ router.get('/oauth/:provider/callback', async (req, res) => {
         headers: { Authorization: `Bearer ${tokenData.access_token}` },
       });
       const profile: any = await userRes.json().catch(() => ({}));
+      if (profile.verified_email !== true) {
+        return fail('Unable to sign in with an unverified email address.');
+      }
       email = String(profile.email || '').trim().toLowerCase();
       name = String(profile.name || email.split('@')[0] || 'User').trim();
     } else {
@@ -676,17 +684,17 @@ router.get('/oauth/:provider/callback', async (req, res) => {
           [name, email, randomHash, 'user', 'active', referralCode]
         );
         user = { id: (ins as any).insertId, name, email, role: 'user', status: 'active', session_version: 1 };
-      } else if (user.status !== 'active') {
-        return fail('This account is inactive.');
+      } else if (user.status !== 'active' || user.role !== 'user') {
+        return fail('Unable to sign in with this account.');
       }
       const token = await createSessionToken({
         id: user.id,
         email: user.email,
-        role: user.role,
+        role: 'user',
         name: user.name,
         sessionVersion: Number(user.session_version),
       });
-      setSessionCookie(res, token, user.role);
+      setSessionCookie(res, token, 'user');
       return res.redirect(base);
     }
 
@@ -734,7 +742,7 @@ router.get('/oauth/:provider/callback', async (req, res) => {
           conn.release();
         }
       } else if (seat.status !== 'active' || seat.vendor_status !== 'active') {
-        return fail('This vendor account is inactive.');
+        return fail('Unable to sign in with this account.');
       }
       const vendorRole = `vendor_${seat.role}` as const;
       const token = await createSessionToken({
@@ -757,14 +765,14 @@ router.get('/oauth/:provider/callback', async (req, res) => {
     );
     let prov = (rows as any[])?.[0];
     if (!prov) {
-      const [ins] = await pool.query(
+      await pool.query(
         `INSERT INTO service_providers (name, email, password_hash, mobile, services, city, status, pay_mode, pay_rate, is_team_lead)
-         VALUES (?, ?, ?, '', '[]', 'Singapore', 'active', 'hour', 0.00, 0)`,
+         VALUES (?, ?, ?, '', '[]', 'Singapore', 'inactive', 'hour', 0.00, 0)`,
         [name, email, randomHash]
       );
-      prov = { id: (ins as any).insertId, name, email, status: 'active', session_version: 1 };
+      return fail('Your Kynd Professional application has been received and is pending verification.');
     } else if (prov.status !== 'active' && prov.status !== 'busy') {
-      return fail('This provider account is inactive.');
+      return fail('Unable to sign in with this account.');
     }
     const token = await createSessionToken({
       id: prov.id,

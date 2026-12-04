@@ -98,7 +98,7 @@ function injectSsr(html, { appHtml, headHtml, initialData }) {
   }
   out = out.replace('<!--ssr-outlet-->', appHtml)
   const stateScript = initialData
-    ? `<script>window.__INITIAL_DATA__=${JSON.stringify(initialData).replace(/</g, '\\u003c')};</script>`
+    ? `<script type="application/json" id="__KYND_INITIAL_DATA__">${JSON.stringify(initialData).replace(/</g, '\\u003c')}</script>`
     : ''
   out = out.replace('<!--ssr-state-->', stateScript)
   return out

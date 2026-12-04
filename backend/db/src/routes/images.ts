@@ -3,6 +3,7 @@ import { readdir } from 'fs/promises';
 import { existsSync, mkdirSync } from 'fs';
 import path from 'path';
 import multer from 'multer';
+import sharp from 'sharp';
 import type { NextFunction, Request, Response } from 'express';
 import pool from '../lib/mysql';
 import { validateImageUpload } from '../lib/imageUpload';
@@ -53,21 +54,93 @@ async function pickFilename(base: string, ext: string): Promise<string> {
   }
 }
 
+// Private on-site job/visit photos uploaded via vendor routes must never be
+// listed or served publicly through /api/images or /images/:name.
+export function isPrivateJobImageName(filename: string): boolean {
+  return /^(?:job|visit)-/i.test(filename);
+}
+
+const CONVERTIBLE_TARGETS: Record<string, { mime: string; format: 'avif' | 'webp' | 'jpg' }> = {
+  '.avif': { mime: 'image/avif', format: 'avif' },
+  '.webp': { mime: 'image/webp', format: 'webp' },
+  '.jpg': { mime: 'image/jpeg', format: 'jpg' },
+};
+
+const MAX_CONCURRENT_ENCODES = 2;
+let activeEncodes = 0;
+const inflightEncodes = new Map<string, Promise<Buffer>>();
+
+async function encodeVariant(input: Buffer, format: 'avif' | 'webp' | 'jpg'): Promise<Buffer> {
+  if (format === 'avif') {
+    return sharp(input).avif({ quality: 55, effort: 4 }).toBuffer();
+  }
+  if (format === 'webp') {
+    return sharp(input).webp({ quality: 80 }).toBuffer();
+  }
+  return sharp(input)
+    .flatten({ background: '#ffffff' })
+    .jpeg({ quality: 82, mozjpeg: true })
+    .toBuffer();
+}
+
+async function encodeVariantThrottled(name: string, input: Buffer, format: 'avif' | 'webp' | 'jpg'): Promise<Buffer | null> {
+  const existing = inflightEncodes.get(name);
+  if (existing) return existing;
+  if (activeEncodes >= MAX_CONCURRENT_ENCODES) return null;
+  activeEncodes++;
+  const task = encodeVariant(input, format).finally(() => {
+    activeEncodes--;
+    inflightEncodes.delete(name);
+  });
+  inflightEncodes.set(name, task);
+  return task;
+}
+
 // Mounted at /images/:name in server.ts, after express.static: a committed
 // file on disk wins, and the table is the fallback for uploaded artwork.
+// When a browser requests an .avif/.webp/.jpg variant of a DB-stored image,
+// convert from the stored original on first request and cache it back in `images`.
 export async function serveStoredImage(req: Request, res: Response) {
   try {
+    const name = String(req.params.name || '');
+    if (!name || isPrivateJobImageName(name)) return res.status(404).end();
     const [rows] = await pool.query(
       'SELECT mime_type, data FROM images WHERE filename = ? LIMIT 1',
-      [req.params.name]
+      [name]
     );
-    const row = (rows as any[])[0];
+    let row = (rows as any[])[0] as { mime_type: string; data: Buffer } | undefined;
+
+    if (!row) {
+      const ext = path.extname(name).toLowerCase();
+      const target = CONVERTIBLE_TARGETS[ext];
+      if (target) {
+        const stem = name.slice(0, -ext.length);
+        const [srcRows] = await pool.query(
+          'SELECT filename, data FROM images WHERE filename IN (?, ?, ?, ?) LIMIT 1',
+          [`${stem}.png`, `${stem}.jpeg`, `${stem}.jpg`, `${stem}.webp`]
+        );
+        const src = (srcRows as any[])[0] as { filename: string; data: Buffer } | undefined;
+        if (src?.data) {
+          const converted = await encodeVariantThrottled(name, src.data, target.format);
+          if (converted) {
+            row = { mime_type: target.mime, data: converted };
+            // Cache converted bytes back into `images` so subsequent requests skip encoding.
+            void pool.query(
+              'INSERT IGNORE INTO images (filename, mime_type, data, size_bytes) VALUES (?, ?, ?, ?)',
+              [name, target.mime, converted, converted.length]
+            ).catch(() => {});
+          }
+        }
+      }
+    }
+
     if (!row) return res.status(404).end();
     res.setHeader('Content-Type', row.mime_type);
     res.setHeader('Content-Length', String(row.data.length));
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     res.send(row.data);
-  } catch {
+  } catch (err) {
+    console.error('[GET /images/:name]', err);
     res.status(500).json({ error: 'Failed to load image.' });
   }
 }
@@ -77,19 +150,50 @@ const router = Router();
 router.get('/', async (_req, res) => {
   try {
     const entries = await readdir(imageDir, { withFileTypes: true });
-    const [rows] = await pool.query('SELECT filename FROM images');
+    const [rows] = await pool.query(
+      "SELECT filename FROM images WHERE filename NOT LIKE 'job-%' AND filename NOT LIKE 'visit-%'"
+    );
 
-    const onDisk = entries
+    const allOnDisk = entries
       .filter(
         (entry) =>
           entry.isFile() &&
           !entry.name.startsWith('.') &&
+          !isPrivateJobImageName(entry.name) &&
           IMAGE_EXTENSIONS.includes(path.extname(entry.name).toLowerCase())
       )
       .map((entry) => entry.name);
-    const inDb = (rows as any[]).map((row) => row.filename as string);
+    // Hide generated .avif/.webp/.jpg sibling variants when the original .png
+    // is present on disk so admin image pickers stay clean (one entry per artwork).
+    const pngStems = new Set(
+      allOnDisk
+        .filter((name) => name.toLowerCase().endsWith('.png'))
+        .map((name) => name.slice(0, -4).toLowerCase())
+    );
+    const onDisk = allOnDisk.filter((name) => {
+      const ext = path.extname(name).toLowerCase();
+      if (ext === '.png') return true;
+      const stem = name.slice(0, -ext.length).toLowerCase();
+      return !pngStems.has(stem);
+    });
+    const inDb = (rows as any[])
+      .map((row) => row.filename as string)
+      .filter((name) => !isPrivateJobImageName(name));
 
-    const images = [...new Set([...onDisk, ...inDb])]
+    const combined = [...new Set([...onDisk, ...inDb])];
+    const allPngStems = new Set(
+      combined
+        .filter((name) => name.toLowerCase().endsWith('.png'))
+        .map((name) => name.slice(0, -4).toLowerCase())
+    );
+    const deduped = combined.filter((name) => {
+      const ext = path.extname(name).toLowerCase();
+      if (ext === '.png') return true;
+      const stem = name.slice(0, -ext.length).toLowerCase();
+      return !allPngStems.has(stem);
+    });
+
+    const images = deduped
       .map((name) => `/images/${name}`)
       .sort((a, b) => a.localeCompare(b));
 

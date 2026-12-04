@@ -21,8 +21,11 @@ export const API_RATE_LIMIT_POLICIES: RateLimitPolicy[] = [
   { name: 'waitlist', method: 'POST', path: /^\/waitlist\/?$/, windowMs: HOUR, max: 5 },
   { name: 'login', method: 'POST', path: /^\/auth\/login\/?$/, windowMs: 15 * MINUTE, max: 10 },
   { name: 'signup', method: 'POST', path: /^\/auth\/signup\/?$/, windowMs: HOUR, max: 5 },
+  { name: 'vendor-signup', method: 'POST', path: /^\/auth\/vendor-signup\/?$/, windowMs: HOUR, max: 5 },
+  { name: 'provider-signup', method: 'POST', path: /^\/auth\/provider-signup\/?$/, windowMs: HOUR, max: 5 },
   { name: 'provider-login', method: 'POST', path: /^\/auth\/provider-login\/?$/, windowMs: 15 * MINUTE, max: 10 },
   { name: 'vendor-login', method: 'POST', path: /^\/auth\/vendor-login\/?$/, windowMs: 15 * MINUTE, max: 10 },
+  { name: 'oauth', method: 'GET', path: /^\/auth\/oauth\/[^/]+(?:\/callback)?\/?$/, windowMs: 15 * MINUTE, max: 20 },
   { name: 'forgot-password', method: 'POST', path: /^\/auth\/forgot-password\/?$/, windowMs: HOUR, max: 5 },
   { name: 'reset-password', method: 'POST', path: /^\/auth\/reset-password\/?$/, windowMs: HOUR, max: 5 },
   { name: 'change-password', method: 'POST', path: /^\/auth\/change-password\/?$/, windowMs: 15 * MINUTE, max: 5 },
@@ -62,8 +65,11 @@ export function createSharedRateLimit(
   now: () => number = Date.now
 ): RequestHandler {
   return async (req: Request, res: Response, next: NextFunction) => {
+    // Express routing is case-insensitive and allows repeated trailing slashes;
+    // normalize before matching so /auth/LOGIN or /auth/login// cannot bypass limits.
+    const normalizedPath = req.path.toLowerCase().replace(/\/+$/, '') || '/';
     const policy = policies.find((item) =>
-      item.method === req.method.toUpperCase() && item.path.test(req.path)
+      item.method === req.method.toUpperCase() && item.path.test(normalizedPath)
     );
     if (!policy) return next();
 

@@ -46,6 +46,7 @@ export default function Signup() {
   const [showPwd, setShowPwd] = useState(false)
   const [accept, setAccept] = useState(false)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
@@ -149,6 +150,12 @@ export default function Signup() {
         })
         const data = await res.json().catch(() => ({}))
         if (!res.ok) throw new Error(data.error || 'Unable to create provider account.')
+        if (data.pendingApproval) {
+          setNotice(data.message || 'Your application has been received and is pending verification.')
+          setPassword('')
+          setConfirm('')
+          return
+        }
         const session = {
           name: data.name,
           email: data.email,
@@ -199,6 +206,12 @@ export default function Signup() {
             )
           })}
         </div>
+
+        {notice && (
+          <div className="mt-4 rounded-lg bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-xs px-3.5 py-2.5">
+            {notice}
+          </div>
+        )}
 
         {error && (
           <div className="mt-4 rounded-lg bg-red-50 border border-red-200/80 text-red-700 text-xs px-3.5 py-2.5">
