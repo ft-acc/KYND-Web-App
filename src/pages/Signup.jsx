@@ -1,23 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
-import { Eye, EyeOff, Mail, Lock, User, Loader2, Check, Building2, Briefcase, MapPin } from 'lucide-react'
+import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { API_BASE } from '../lib/api'
 import Seo from '../components/Seo'
 import BottomNav from '../components/BottomNav'
 import AuthShell from '../components/AuthShell'
 import SocialAuthButtons from '../components/SocialAuthButtons'
-
-const scorePassword = (pwd) => {
-  let score = 0
-  if (!pwd) return 0
-  if (pwd.length >= 8) score++
-  if (pwd.length >= 10) score++
-  if (/[A-Z]/.test(pwd) && /[a-z]/.test(pwd)) score++
-  if (/\d/.test(pwd)) score++
-  if (/[^A-Za-z0-9]/.test(pwd)) score++
-  return Math.min(score, 4)
-}
 
 const safeRedirect = (target, fallback = '/') => {
   if (typeof target !== 'string') return fallback
@@ -27,27 +16,9 @@ const safeRedirect = (target, fallback = '/') => {
 }
 
 const SIGNUP_TABS = [
-  {
-    id: 'customer',
-    label: 'Customer',
-    icon: User,
-    subtitle: 'Book trusted home services in minutes.',
-    emailPlaceholder: 'you@example.com',
-  },
-  {
-    id: 'vendor',
-    label: 'Vendor',
-    icon: Building2,
-    subtitle: 'Register your company on Partner OS.',
-    emailPlaceholder: 'partner@company.com',
-  },
-  {
-    id: 'provider',
-    label: 'Provider',
-    icon: Briefcase,
-    subtitle: 'Join Kynd as a verified field agent.',
-    emailPlaceholder: 'agent@company.com',
-  },
+  { id: 'customer', label: 'Customer', emailPlaceholder: 'you@example.com' },
+  { id: 'vendor', label: 'Vendor', emailPlaceholder: 'partner@company.com' },
+  { id: 'provider', label: 'Provider', emailPlaceholder: 'agent@company.com' },
 ]
 
 const VALID_TABS = new Set(SIGNUP_TABS.map(t => t.id))
@@ -77,7 +48,6 @@ export default function Signup() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  // Load cities exclusively from the database API
   useEffect(() => {
     let cancelled = false
     fetch(`${API_BASE}/cities`)
@@ -100,10 +70,6 @@ export default function Signup() {
     return () => { cancelled = true }
   }, [])
 
-  const strength = useMemo(() => scorePassword(password), [password])
-  const strengthLabel = ['Too short', 'Weak', 'Okay', 'Good', 'Strong'][strength]
-  const strengthColor = ['bg-lightstone', 'bg-red-400', 'bg-amber-400', 'bg-lime-500', 'bg-terracotta'][strength]
-
   const switchRole = (nextRole) => {
     setError('')
     const next = new URLSearchParams(searchParams)
@@ -116,8 +82,7 @@ export default function Signup() {
   }
 
   const onMobileChange = (e) => {
-    const digits = e.target.value.replace(/\D/g, '').slice(0, 8)
-    setMobileDigits(digits)
+    setMobileDigits(e.target.value.replace(/\D/g, '').slice(0, 8))
   }
 
   const onSubmit = async (e) => {
@@ -204,21 +169,17 @@ export default function Signup() {
   return (
     <>
       <Seo title="Create account" description="Create your Kynd account." path="/signup" noindex />
-      <AuthShell role={role}>
-        <div>
-          <h1 className="font-heading text-2xl sm:text-[28px] font-extrabold text-charcoal tracking-tight">
-            Create your account
-          </h1>
-          <p className="mt-1 text-sm text-warmgrey">{activeTab.subtitle}</p>
-        </div>
+      <AuthShell>
+        <h1 className="font-heading text-xl font-bold text-charcoal tracking-tight">
+          Create your account
+        </h1>
 
         <div
           role="tablist"
           aria-label="Account type"
-          className="mt-6 grid grid-cols-3 gap-1 rounded-2xl bg-warmlinen p-1"
+          className="mt-5 grid grid-cols-3 border-b border-lightstone"
         >
           {SIGNUP_TABS.map((tab) => {
-            const Icon = tab.icon
             const isActive = role === tab.id
             return (
               <button
@@ -227,96 +188,86 @@ export default function Signup() {
                 role="tab"
                 aria-selected={isActive}
                 onClick={() => switchRole(tab.id)}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs sm:text-sm transition ${
+                className={`pb-2.5 text-sm text-center border-b-2 -mb-px transition ${
                   isActive
-                    ? 'bg-white font-semibold text-charcoal shadow-sm ring-1 ring-black/5'
-                    : 'font-medium text-warmgrey hover:text-charcoal'
+                    ? 'border-terracotta font-semibold text-charcoal'
+                    : 'border-transparent font-medium text-warmgrey hover:text-charcoal'
                 }`}
               >
-                <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-terracotta' : ''}`} />
-                <span>{tab.label}</span>
+                {tab.label}
               </button>
             )
           })}
         </div>
 
         {error && (
-          <div className="mt-5 rounded-xl bg-red-50 text-red-700 text-xs sm:text-sm px-4 py-3 ring-1 ring-red-100">
+          <div className="mt-4 rounded-lg bg-red-50 border border-red-200/80 text-red-700 text-xs px-3.5 py-2.5">
             {error}
           </div>
         )}
 
-        <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate>
+        <form onSubmit={onSubmit} className="mt-5 space-y-3.5" noValidate>
           {role === 'vendor' && (
             <div>
-              <label htmlFor="companyName" className="block text-xs font-semibold text-charcoal mb-1.5">
+              <label htmlFor="companyName" className="block text-xs font-medium text-charcoal mb-1.5">
                 Company name
               </label>
-              <div className="relative">
-                <Building2 className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-warmgrey/70" />
-                <input
-                  id="companyName"
-                  type="text"
-                  autoComplete="organization"
-                  required
-                  value={companyName}
-                  onChange={e => setCompanyName(e.target.value)}
-                  placeholder="Acme Home Services Pte Ltd"
-                  className="w-full rounded-xl border border-lightstone bg-white pl-10 pr-3.5 py-2.5 text-sm text-charcoal placeholder:text-warmgrey/70 focus:outline-none focus:border-terracotta focus:ring-2 focus:ring-terracotta/20 transition"
-                />
-              </div>
+              <input
+                id="companyName"
+                type="text"
+                autoComplete="organization"
+                required
+                value={companyName}
+                onChange={e => setCompanyName(e.target.value)}
+                placeholder="Acme Home Services Pte Ltd"
+                className="w-full rounded-lg border border-lightstone bg-white px-3.5 py-2.5 text-sm text-charcoal placeholder:text-warmgrey/60 focus:outline-none focus:border-charcoal transition"
+              />
             </div>
           )}
 
           <div>
-            <label htmlFor="name" className="block text-xs font-semibold text-charcoal mb-1.5">
+            <label htmlFor="name" className="block text-xs font-medium text-charcoal mb-1.5">
               {role === 'vendor' ? 'Owner full name' : 'Full name'}
             </label>
-            <div className="relative">
-              <User className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-warmgrey/70" />
-              <input
-                id="name"
-                type="text"
-                autoComplete="name"
-                required
-                value={name}
-                onChange={e => setName(e.target.value)}
-                placeholder="Jane Doe"
-                className="w-full rounded-xl border border-lightstone bg-white pl-10 pr-3.5 py-2.5 text-sm text-charcoal placeholder:text-warmgrey/70 focus:outline-none focus:border-terracotta focus:ring-2 focus:ring-terracotta/20 transition"
-              />
-            </div>
+            <input
+              id="name"
+              type="text"
+              autoComplete="name"
+              required
+              value={name}
+              onChange={e => setName(e.target.value)}
+              placeholder="Jane Doe"
+              className="w-full rounded-lg border border-lightstone bg-white px-3.5 py-2.5 text-sm text-charcoal placeholder:text-warmgrey/60 focus:outline-none focus:border-charcoal transition"
+            />
           </div>
 
           <div>
-            <label htmlFor="email" className="block text-xs font-semibold text-charcoal mb-1.5">
-              Email address
+            <label htmlFor="email" className="block text-xs font-medium text-charcoal mb-1.5">
+              Email
             </label>
-            <div className="relative">
-              <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-warmgrey/70" />
-              <input
-                id="email"
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                placeholder={activeTab.emailPlaceholder}
-                className="w-full rounded-xl border border-lightstone bg-white pl-10 pr-3.5 py-2.5 text-sm text-charcoal placeholder:text-warmgrey/70 focus:outline-none focus:border-terracotta focus:ring-2 focus:ring-terracotta/20 transition"
-              />
-            </div>
+            <input
+              id="email"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              placeholder={activeTab.emailPlaceholder}
+              className="w-full rounded-lg border border-lightstone bg-white px-3.5 py-2.5 text-sm text-charcoal placeholder:text-warmgrey/60 focus:outline-none focus:border-charcoal transition"
+            />
           </div>
 
           {(role === 'vendor' || role === 'provider') && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label htmlFor="mobile" className="block text-xs font-semibold text-charcoal mb-1.5">
+                <label htmlFor="mobile" className="block text-xs font-medium text-charcoal mb-1.5">
                   Mobile number
                 </label>
-                <div className="flex items-stretch rounded-xl border border-lightstone bg-white overflow-hidden focus-within:border-terracotta focus-within:ring-2 focus-within:ring-terracotta/20 transition">
+                <div className="flex items-stretch rounded-lg border border-lightstone bg-white overflow-hidden focus-within:border-charcoal transition">
                   <span
                     aria-hidden="true"
-                    className="inline-flex items-center px-3 bg-warmlinen/70 border-r border-lightstone text-sm font-semibold text-charcoal select-none shrink-0"
+                    className="inline-flex items-center px-2.5 bg-warmlinen/70 border-r border-lightstone text-sm font-medium text-charcoal select-none shrink-0"
                   >
                     +65
                   </span>
@@ -330,134 +281,113 @@ export default function Signup() {
                     value={mobileDigits}
                     onChange={onMobileChange}
                     placeholder="91234567"
-                    className="w-full min-w-0 bg-white px-3 py-2.5 text-sm text-charcoal placeholder:text-warmgrey/70 outline-none"
+                    className="w-full min-w-0 bg-white px-3 py-2.5 text-sm text-charcoal placeholder:text-warmgrey/60 outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="city" className="block text-xs font-semibold text-charcoal mb-1.5">
+                <label htmlFor="city" className="block text-xs font-medium text-charcoal mb-1.5">
                   City
                 </label>
-                <div className="relative">
-                  <MapPin className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-warmgrey/70 pointer-events-none" />
-                  <select
-                    id="city"
-                    required
-                    disabled={citiesLoading || cities.length === 0}
-                    value={city}
-                    onChange={e => setCity(e.target.value)}
-                    className="w-full rounded-xl border border-lightstone bg-white pl-10 pr-3 py-2.5 text-sm text-charcoal focus:outline-none focus:border-terracotta focus:ring-2 focus:ring-terracotta/20 disabled:bg-warmlinen/50 disabled:text-warmgrey transition"
-                  >
-                    {citiesLoading ? (
-                      <option value="">Loading cities…</option>
-                    ) : cities.length === 0 ? (
-                      <option value="">No cities available</option>
-                    ) : (
-                      cities.map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))
-                    )}
-                  </select>
-                </div>
+                <select
+                  id="city"
+                  required
+                  disabled={citiesLoading || cities.length === 0}
+                  value={city}
+                  onChange={e => setCity(e.target.value)}
+                  className="w-full rounded-lg border border-lightstone bg-white px-3 py-2.5 text-sm text-charcoal focus:outline-none focus:border-charcoal disabled:bg-warmlinen/50 disabled:text-warmgrey transition"
+                >
+                  {citiesLoading ? (
+                    <option value="">Loading…</option>
+                  ) : cities.length === 0 ? (
+                    <option value="">No cities</option>
+                  ) : (
+                    cities.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))
+                  )}
+                </select>
               </div>
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="password" className="block text-xs font-semibold text-charcoal mb-1.5">
-                Password
-              </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-warmgrey/70" />
-                <input
-                  id="password"
-                  type={showPwd ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  required
-                  minLength={8}
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  placeholder="Min 8 characters"
-                  className="w-full rounded-xl border border-lightstone bg-white pl-10 pr-10 py-2.5 text-sm text-charcoal placeholder:text-warmgrey/70 focus:outline-none focus:border-terracotta focus:ring-2 focus:ring-terracotta/20 transition"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPwd(s => !s)}
-                  aria-label={showPwd ? 'Hide password' : 'Show password'}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 text-warmgrey/70 hover:text-charcoal"
-                >
-                  {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="confirm" className="block text-xs font-semibold text-charcoal mb-1.5">
-                Confirm password
-              </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-warmgrey/70" />
-                <input
-                  id="confirm"
-                  type={showPwd ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  required
-                  value={confirm}
-                  onChange={e => setConfirm(e.target.value)}
-                  placeholder="Re-enter password"
-                  className="w-full rounded-xl border border-lightstone bg-white pl-10 pr-9 py-2.5 text-sm text-charcoal placeholder:text-warmgrey/70 focus:outline-none focus:border-terracotta focus:ring-2 focus:ring-terracotta/20 transition"
-                />
-                {confirm && confirm === password && (
-                  <Check className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-sage" />
-                )}
-              </div>
+          <div>
+            <label htmlFor="password" className="block text-xs font-medium text-charcoal mb-1.5">
+              Password
+            </label>
+            <div className="relative">
+              <input
+                id="password"
+                type={showPwd ? 'text' : 'password'}
+                autoComplete="new-password"
+                required
+                minLength={8}
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                placeholder="At least 8 characters"
+                className="w-full rounded-lg border border-lightstone bg-white pl-3.5 pr-10 py-2.5 text-sm text-charcoal placeholder:text-warmgrey/60 focus:outline-none focus:border-charcoal transition"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPwd(s => !s)}
+                aria-label={showPwd ? 'Hide password' : 'Show password'}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-warmgrey hover:text-charcoal"
+              >
+                {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
             </div>
           </div>
 
-          {password && (
-            <div>
-              <div className="h-1.5 w-full bg-warmlinen rounded-full overflow-hidden">
-                <div className={`h-full ${strengthColor} transition-all`} style={{ width: `${(strength / 4) * 100}%` }} />
-              </div>
-              <div className="mt-1 text-[11px] text-warmgrey">Password strength: {strengthLabel}</div>
-            </div>
-          )}
+          <div>
+            <label htmlFor="confirm" className="block text-xs font-medium text-charcoal mb-1.5">
+              Confirm password
+            </label>
+            <input
+              id="confirm"
+              type={showPwd ? 'text' : 'password'}
+              autoComplete="new-password"
+              required
+              value={confirm}
+              onChange={e => setConfirm(e.target.value)}
+              placeholder="Re-enter password"
+              className="w-full rounded-lg border border-lightstone bg-white px-3.5 py-2.5 text-sm text-charcoal placeholder:text-warmgrey/60 focus:outline-none focus:border-charcoal transition"
+            />
+          </div>
 
-          <label className="flex items-start gap-2 text-xs sm:text-sm text-warmgrey select-none">
+          <label className="flex items-start gap-2 text-xs text-warmgrey select-none pt-0.5">
             <input
               type="checkbox"
               checked={accept}
               onChange={e => setAccept(e.target.checked)}
-              className="mt-0.5 w-4 h-4 rounded border-lightstone text-terracotta focus:ring-terracotta"
+              className="mt-0.5 w-3.5 h-3.5 rounded border-lightstone text-terracotta focus:ring-terracotta"
             />
             <span>
               I agree to the{' '}
-              <Link to="/tnc" className="font-medium text-terracotta hover:text-charcoal">Terms</Link>
+              <Link to="/tnc" className="text-charcoal underline underline-offset-2 hover:text-terracotta">Terms</Link>
               {' '}and{' '}
-              <Link to="/privacy-policy" className="font-medium text-terracotta hover:text-charcoal">Privacy Policy</Link>.
+              <Link to="/privacy-policy" className="text-charcoal underline underline-offset-2 hover:text-terracotta">Privacy Policy</Link>.
             </span>
           </label>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-terracotta hover:bg-charcoal disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold py-3 shadow-sm transition"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-terracotta hover:bg-charcoal disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold py-2.5 transition"
           >
             {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-            {loading ? 'Creating account…' : `Create ${activeTab.label.toLowerCase()} account`}
+            {loading ? 'Creating account…' : 'Create account'}
           </button>
         </form>
 
         <SocialAuthButtons role={role} />
 
-        <p className="mt-6 text-center text-sm text-warmgrey">
+        <p className="mt-6 text-center text-xs text-warmgrey">
           Already have an account?{' '}
           <Link
             to={role === 'customer' ? '/login' : `/login?role=${role}`}
             state={location.state}
-            className="font-semibold text-terracotta hover:text-charcoal transition"
+            className="font-semibold text-charcoal hover:text-terracotta underline underline-offset-2 transition"
           >
             Sign in
           </Link>

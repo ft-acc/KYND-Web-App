@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
-import { Eye, EyeOff, Mail, Lock, Loader2, User, Building2, Briefcase } from 'lucide-react'
+import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { API_BASE } from '../lib/api'
 import Seo from '../components/Seo'
@@ -16,27 +16,9 @@ const safeRedirect = (target, fallback = '/') => {
 }
 
 const LOGIN_TABS = [
-  {
-    id: 'customer',
-    label: 'Customer',
-    icon: User,
-    subtitle: 'Sign in to manage your bookings.',
-    placeholder: 'you@example.com',
-  },
-  {
-    id: 'vendor',
-    label: 'Vendor',
-    icon: Building2,
-    subtitle: 'Sign in to your Partner OS dashboard.',
-    placeholder: 'partner@company.com',
-  },
-  {
-    id: 'provider',
-    label: 'Provider',
-    icon: Briefcase,
-    subtitle: 'Sign in to your field agent portal.',
-    placeholder: 'agent@company.com',
-  },
+  { id: 'customer', label: 'Customer', placeholder: 'you@example.com' },
+  { id: 'vendor', label: 'Vendor', placeholder: 'partner@company.com' },
+  { id: 'provider', label: 'Provider', placeholder: 'agent@company.com' },
 ]
 
 const VALID_TABS = new Set(LOGIN_TABS.map(t => t.id))
@@ -142,21 +124,17 @@ export default function Login() {
   return (
     <>
       <Seo title="Sign in" description="Sign in to your Kynd account." path="/login" noindex />
-      <AuthShell role={role}>
-        <div>
-          <h1 className="font-heading text-2xl sm:text-[28px] font-extrabold text-charcoal tracking-tight">
-            Welcome back
-          </h1>
-          <p className="mt-1 text-sm text-warmgrey">{activeTab.subtitle}</p>
-        </div>
+      <AuthShell>
+        <h1 className="font-heading text-xl font-bold text-charcoal tracking-tight">
+          Sign in to your account
+        </h1>
 
         <div
           role="tablist"
           aria-label="Account type"
-          className="mt-6 grid grid-cols-3 gap-1 rounded-2xl bg-warmlinen p-1"
+          className="mt-5 grid grid-cols-3 border-b border-lightstone"
         >
           {LOGIN_TABS.map((tab) => {
-            const Icon = tab.icon
             const isActive = role === tab.id
             return (
               <button
@@ -165,49 +143,45 @@ export default function Login() {
                 role="tab"
                 aria-selected={isActive}
                 onClick={() => switchRole(tab.id)}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs sm:text-sm transition ${
+                className={`pb-2.5 text-sm text-center border-b-2 -mb-px transition ${
                   isActive
-                    ? 'bg-white font-semibold text-charcoal shadow-sm ring-1 ring-black/5'
-                    : 'font-medium text-warmgrey hover:text-charcoal'
+                    ? 'border-terracotta font-semibold text-charcoal'
+                    : 'border-transparent font-medium text-warmgrey hover:text-charcoal'
                 }`}
               >
-                <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-terracotta' : ''}`} />
-                <span>{tab.label}</span>
+                {tab.label}
               </button>
             )
           })}
         </div>
 
         {displayError && (
-          <div className="mt-5 rounded-xl bg-red-50 text-red-700 text-xs sm:text-sm px-4 py-3 ring-1 ring-red-100">
+          <div className="mt-4 rounded-lg bg-red-50 border border-red-200/80 text-red-700 text-xs px-3.5 py-2.5">
             {displayError}
           </div>
         )}
 
-        <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate>
+        <form onSubmit={onSubmit} className="mt-5 space-y-4" noValidate>
           <div>
-            <label htmlFor="email" className="block text-xs font-semibold text-charcoal mb-1.5">
-              Email address
+            <label htmlFor="email" className="block text-xs font-medium text-charcoal mb-1.5">
+              Email
             </label>
-            <div className="relative">
-              <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-warmgrey/70" />
-              <input
-                id="email"
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                placeholder={activeTab.placeholder}
-                className="w-full rounded-xl border border-lightstone bg-white pl-10 pr-3.5 py-2.5 text-sm text-charcoal placeholder:text-warmgrey/70 focus:outline-none focus:border-terracotta focus:ring-2 focus:ring-terracotta/20 transition"
-              />
-            </div>
+            <input
+              id="email"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              placeholder={activeTab.placeholder}
+              className="w-full rounded-lg border border-lightstone bg-white px-3.5 py-2.5 text-sm text-charcoal placeholder:text-warmgrey/60 focus:outline-none focus:border-charcoal transition"
+            />
           </div>
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label htmlFor="password" className="block text-xs font-semibold text-charcoal">
+              <label htmlFor="password" className="block text-xs font-medium text-charcoal">
                 Password
               </label>
               {role === 'customer' && (
@@ -217,7 +191,6 @@ export default function Login() {
               )}
             </div>
             <div className="relative">
-              <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-warmgrey/70" />
               <input
                 id="password"
                 type={showPwd ? 'text' : 'password'}
@@ -226,25 +199,25 @@ export default function Login() {
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 placeholder="Enter your password"
-                className="w-full rounded-xl border border-lightstone bg-white pl-10 pr-11 py-2.5 text-sm text-charcoal placeholder:text-warmgrey/70 focus:outline-none focus:border-terracotta focus:ring-2 focus:ring-terracotta/20 transition"
+                className="w-full rounded-lg border border-lightstone bg-white pl-3.5 pr-10 py-2.5 text-sm text-charcoal placeholder:text-warmgrey/60 focus:outline-none focus:border-charcoal transition"
               />
               <button
                 type="button"
                 onClick={() => setShowPwd(s => !s)}
                 aria-label={showPwd ? 'Hide password' : 'Show password'}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-warmgrey/70 hover:text-charcoal"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-warmgrey hover:text-charcoal"
               >
                 {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
             </div>
           </div>
 
-          <label className="flex items-center gap-2 text-xs sm:text-sm text-warmgrey select-none">
+          <label className="flex items-center gap-2 text-xs text-warmgrey select-none">
             <input
               type="checkbox"
               checked={remember}
               onChange={e => setRemember(e.target.checked)}
-              className="w-4 h-4 rounded border-lightstone text-terracotta focus:ring-terracotta"
+              className="w-3.5 h-3.5 rounded border-lightstone text-terracotta focus:ring-terracotta"
             />
             Keep me signed in
           </label>
@@ -252,23 +225,23 @@ export default function Login() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-terracotta hover:bg-charcoal disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold py-3 shadow-sm transition"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-terracotta hover:bg-charcoal disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold py-2.5 transition"
           >
             {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-            {loading ? 'Signing in…' : `Sign in as ${activeTab.label}`}
+            {loading ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
 
         <SocialAuthButtons role={role} />
 
-        <p className="mt-6 text-center text-sm text-warmgrey">
-          New to Kynd?{' '}
+        <p className="mt-6 text-center text-xs text-warmgrey">
+          Don&apos;t have an account?{' '}
           <Link
             to={role === 'customer' ? '/signup' : `/signup?role=${role}`}
             state={location.state}
-            className="font-semibold text-terracotta hover:text-charcoal transition"
+            className="font-semibold text-charcoal hover:text-terracotta underline underline-offset-2 transition"
           >
-            Create {activeTab.label.toLowerCase()} account
+            Sign up
           </Link>
         </p>
       </AuthShell>
