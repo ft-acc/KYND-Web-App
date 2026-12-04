@@ -6,6 +6,7 @@ import { API_BASE } from '../lib/api'
 import KyndWordmark from '../components/KyndWordmark'
 import Seo from '../components/Seo'
 import BottomNav from '../components/BottomNav'
+import SocialAuthButtons from '../components/SocialAuthButtons'
 
 const safeRedirect = (target, fallback = '/') => {
   if (typeof target !== 'string') return fallback
@@ -49,6 +50,7 @@ export default function Login() {
 
   const paramRole = searchParams.get('role')
   const role = VALID_TABS.has(paramRole) ? paramRole : 'customer'
+  const oauthError = searchParams.get('oauth_error') || ''
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPwd, setShowPwd] = useState(false)
@@ -57,10 +59,12 @@ export default function Login() {
   const [loading, setLoading] = useState(false)
 
   const activeTab = LOGIN_TABS.find(t => t.id === role) || LOGIN_TABS[0]
+  const displayError = error || oauthError
 
   const switchRole = (nextRole) => {
     setError('')
     const next = new URLSearchParams(searchParams)
+    next.delete('oauth_error')
     if (nextRole === 'customer') {
       next.delete('role')
     } else {
@@ -174,9 +178,9 @@ export default function Login() {
             })}
           </div>
 
-          {error && (
+          {displayError && (
             <div className="mt-5 rounded-xl bg-red-50 text-red-700 text-sm px-4 py-2.5 ring-1 ring-red-100">
-              {error}
+              {displayError}
             </div>
           )}
 
@@ -249,14 +253,18 @@ export default function Login() {
             </button>
           </form>
 
-          {role === 'customer' && (
-            <p className="mt-5 text-center text-sm text-warmgrey">
-              New to Kynd?{' '}
-              <Link to="/signup" state={location.state} className="font-semibold text-terracotta hover:text-charcoal transition">
-                Create an account
-              </Link>
-            </p>
-          )}
+          <SocialAuthButtons role={role} />
+
+          <p className="mt-5 text-center text-sm text-warmgrey">
+            New to Kynd?{' '}
+            <Link
+              to={role === 'customer' ? '/signup' : `/signup?role=${role}`}
+              state={location.state}
+              className="font-semibold text-terracotta hover:text-charcoal transition"
+            >
+              Create {activeTab.label.toLowerCase()} account
+            </Link>
+          </p>
         </div>
 
         <p className="mt-6 text-center text-[11px] text-warmgrey/70 px-4">

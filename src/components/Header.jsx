@@ -35,12 +35,12 @@ function AuthButton({ compact = false }) {
       <div ref={containerRef} className="relative" onMouseEnter={onEnter} onMouseLeave={onLeave}>
         <button
           type="button"
+          aria-label="Sign in"
           aria-expanded={open}
           onClick={() => setOpen(o => !o)}
-          className={`inline-flex items-center justify-center gap-1.5 rounded-full bg-terracotta hover:bg-charcoal text-white font-semibold transition ${compact ? 'px-3 h-9 text-xs' : 'px-4 py-2 text-sm'}`}
+          className={`inline-flex items-center justify-center rounded-full bg-terracotta hover:bg-charcoal text-white transition ${compact ? 'w-9 h-9' : 'w-10 h-10'}`}
         >
-          Sign in
-          <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+          <User className="w-[18px] h-[18px]" strokeWidth={2} />
         </button>
         {open && (
           <div className="absolute right-0 top-full pt-3 z-30">
