@@ -44,11 +44,13 @@ export default function Footer() {
   }, [])
 
   return (
-    <footer className="bg-charcoal text-lightstone">
-      {/* Extra bottom padding on mobile so the fixed tab bar never covers the footer */}
-      <div className="max-w-6xl mx-auto px-6 pt-14 pb-[calc(3.5rem_+_84px_+_var(--safe-bottom))] md:pb-14">
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-8 text-sm">
-          <div className="col-span-2">
+    <footer className="bg-warmlinen md:pb-8">
+      <div className="max-w-5xl mx-auto md:px-4">
+        <div className="bg-charcoal text-lightstone md:rounded-[2rem] shadow-[0_20px_50px_-20px_rgba(26,20,16,0.4)]">
+          {/* Extra bottom padding on mobile so the fixed tab bar never covers the footer */}
+          <div className="px-5 sm:px-6 md:px-10 pt-10 sm:pt-12 md:pt-14 pb-[calc(3.5rem_+_84px_+_var(--safe-bottom))] md:pb-12">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-8 text-sm">
+          <div className="sm:col-span-2">
             <div className="flex items-center gap-0">
               <KyndWordmark variant="white" className="text-3xl" />
             </div>
@@ -75,8 +77,8 @@ export default function Footer() {
             <h4 className="text-white font-semibold mb-3">Company</h4>
             <ul className="space-y-2 text-warmgrey">
               <li><Link to="/about" className="hover:text-white">About Us</Link></li>
-              <li><a href="mailto:careers@kynd.sg?subject=Become%20a%20Kynd%20Pro" className="hover:text-white">Become a Kynd Pro</a></li>
-              <li><a href="mailto:careers@kynd.sg?subject=Become%20a%20Kynd%20Buddy" className="hover:text-white">Become a Kynd Buddy</a></li>
+              <li><a href="mailto:careers@kynd.sg?subject=Become%20a%20Kynd%20Field%20Agent" className="hover:text-white">Become a Field Agent</a></li>
+              <li><a href="mailto:careers@kynd.sg?subject=Become%20a%20Kynd%20Partner" className="hover:text-white">Become a Partner / Service Provider</a></li>
               <li><Link to="/support" className="hover:text-white">Request Kynd in your locality</Link></li>
             </ul>
           </div>
@@ -122,11 +124,19 @@ export default function Footer() {
           </div>
         </div>
 
-        <div className="mt-12 pt-6 border-t border-white/10 text-xs text-warmgrey">
-          Kynd © {new Date().getFullYear()} ·{' '}
-          <a className="hover:text-white" href={SITE_URL}>
-            {SITE_URL.replace(/^https?:\/\//, '')}
-          </a>
+        <div className="mt-12 pt-6 border-t border-white/10 flex flex-wrap items-center justify-between gap-4 text-xs text-warmgrey">
+          <div>
+            Kynd © {new Date().getFullYear()} ·{' '}
+            <a className="hover:text-white" href={SITE_URL}>
+              {SITE_URL.replace(/^https?:\/\//, '')}
+            </a>
+          </div>
+          <div className="flex flex-wrap items-center gap-4">
+            <a href="/vendor/" className="hover:text-white">Partner / Service Provider Portal</a>
+            <a href="/provider/" className="hover:text-white">Field Agent Portal</a>
+          </div>
+        </div>
+          </div>
         </div>
       </div>
     </footer>

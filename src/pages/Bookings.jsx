@@ -484,9 +484,9 @@ export default function Bookings() {
   }, [past, tab])
 
   return (
-    <section className="pt-24 md:pt-28 pb-28">
-      <div className="max-w-2xl mx-auto px-5">
-        <h1 className="font-heading text-3xl font-extrabold text-charcoal">Bookings</h1>
+    <section className="pt-20 sm:pt-24 md:pt-28 pb-28">
+      <div className="max-w-2xl mx-auto px-4 sm:px-5">
+        <h1 className="font-heading text-2xl sm:text-3xl font-extrabold text-charcoal">Bookings</h1>
 
         <div className="mt-6 flex border-b border-lightstone">
           {[

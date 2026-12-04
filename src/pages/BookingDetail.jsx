@@ -8,6 +8,7 @@ import { useBookings } from '../context/BookingsContext'
 import { useAuth } from '../context/AuthContext'
 import { iconForService } from '../lib/serviceIcon'
 import DateTimePicker from '../components/DateTimePicker'
+import OptimizedImage from '../components/OptimizedImage'
 import { normalizeSingaporePhone } from '../lib/phone'
 
 const paymentLabel = (p) => p === 'cod' ? 'Cash after service' : p === 'upi' ? 'UPI' : p === 'card' ? 'Card' : (p || '').toUpperCase()
@@ -169,7 +170,7 @@ export default function BookingDetail() {
   const sgt = { timeZone: 'Asia/Singapore' }
   const nextVisitAt = nextOccurrenceAt(booking)
   const whenText = booking.schedule === 'instant'
-    ? `Instant booking · placed ${new Date(booking.placedAt).toLocaleString('en-SG', sgt)}`
+    ? `ASAP booking · placed ${new Date(booking.placedAt).toLocaleString('en-SG', sgt)}`
     : booking.schedule === 'recurring'
       ? nextVisitAt
         ? `Recurring (${booking.cadence}) · next ${new Date(nextVisitAt).toLocaleString('en-SG', sgt)}`
@@ -216,7 +217,7 @@ export default function BookingDetail() {
               </div>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="flex items-start gap-3">
               <User className="w-4 h-4 text-terracotta mt-0.5" />
               <div className="min-w-0">
@@ -238,7 +239,7 @@ export default function BookingDetail() {
             <div className="flex items-start gap-3">
               <StickyNote className="w-4 h-4 text-terracotta mt-0.5" />
               <div className="min-w-0">
-                <div className="text-xs text-warmgrey">Instructions for your partner</div>
+                <div className="text-xs text-warmgrey">Instructions for your Pro</div>
                 <div className="text-sm font-semibold text-charcoal whitespace-pre-line break-words">{booking.notes}</div>
               </div>
             </div>
@@ -255,7 +256,7 @@ export default function BookingDetail() {
                   <span className="text-sm text-charcoal">
                     <span className="text-warmgrey mr-2">#{v.seq}</span>
                     {v.scheduledAt ? new Date(v.scheduledAt).toLocaleString('en-SG', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', ...sgt }) : '—'}
-                    <span className="block text-xs text-warmgrey mt-1">{v.providerName || 'Awaiting provider assignment'}</span>
+                    <span className="block text-xs text-warmgrey mt-1">{v.providerName || 'Awaiting Pro assignment'}</span>
                   </span>
                   <div className="flex items-center gap-3 shrink-0">
                     {v.status === 'upcoming' && (
@@ -291,7 +292,7 @@ export default function BookingDetail() {
               return (
                 <li key={it.slug} className="py-3 flex items-center gap-3">
                   {showImage ? (
-                    <img
+                    <OptimizedImage
                       src={it.img}
                       alt={it.name}
                       onError={() => setImgFailed(f => ({ ...f, [it.slug]: true }))}

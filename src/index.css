@@ -44,8 +44,24 @@ html, body {
 body {
   font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   color: #2B2926;
   background: #F5F1EA;
+  line-height: 1.5;
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
+}
+
+/* Prevent iOS Safari zoom on input focus while keeping desktop typography crisp */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
 }
 
 /* App store badge buttons */

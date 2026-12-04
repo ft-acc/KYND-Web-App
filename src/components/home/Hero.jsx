@@ -263,10 +263,10 @@ export default function Hero() {
   return (
     <section className="relative overflow-x-clip bg-warmlinen">
       {/* ---------------- Tablet / desktop: aligned inside max-w-5xl container ---------------- */}
-      <div className="hidden md:block pt-28 pb-10">
-        <div className="max-w-5xl mx-auto px-4">
-          <div className="grid grid-cols-2 gap-8 lg:gap-10 items-center py-4 lg:py-6">
-            <div className="text-left space-y-5">
+      <div className="hidden md:block pt-24 lg:pt-28 pb-8 lg:pb-10">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6">
+          <div className="grid grid-cols-2 gap-6 lg:gap-10 items-center py-4 lg:py-6">
+            <div className="text-left space-y-4 lg:space-y-5">
               <div className="inline-flex items-center gap-2 rounded-full bg-sage/10 border border-sage/20 px-3.5 py-2 max-w-md text-left">
                 <ShieldCheck className="w-4 h-4 text-sage shrink-0" />
                 <p className="text-xs text-warmgrey leading-snug">
@@ -275,11 +275,11 @@ export default function Hero() {
               </div>
 
               <div>
-                <h1 className="font-heading text-4xl lg:text-5xl font-extrabold tracking-tight text-charcoal leading-[1.06]">
+                <h1 className="font-heading text-3xl lg:text-[2.75rem] xl:text-5xl font-extrabold tracking-tight text-charcoal leading-[1.06]">
                   Trusted help for<br />
                   <span className="text-terracotta">life's moments.</span>
                 </h1>
-                <p className="mt-4 text-base text-warmgrey leading-relaxed max-w-md">
+                <p className="mt-3.5 text-sm lg:text-base text-warmgrey leading-relaxed max-w-md">
                   Book vetted, caring home professionals in minutes—with upfront pricing and zero hassle.
                 </p>
               </div>
@@ -319,17 +319,20 @@ export default function Hero() {
           />
         </div>
 
-        <div className="relative z-10 px-6 pt-[calc(76px_+_var(--safe-top))] space-y-3">
+        <div className="relative z-10 px-5 sm:px-6 pt-[calc(72px_+_var(--safe-top))] space-y-3">
           <div className="inline-flex items-start gap-2 rounded-full bg-sage/15 border border-sage/25 backdrop-blur-[6px] px-3 py-1.5">
             <ShieldCheck className="w-4 h-4 text-sage shrink-0 mt-0.5" />
-            <p className="text-xs text-warmgrey leading-snug">
+            <p className="text-[11px] sm:text-xs text-warmgrey leading-snug">
               Every field agent is verified and insured so you can feel at ease.
             </p>
           </div>
-          <h1 className="font-heading font-extrabold tracking-tight text-charcoal leading-[0.98] text-[clamp(38px,12.2vw,52px)]">
+          <h1 className="font-heading font-extrabold tracking-tight text-charcoal leading-[1.02] text-[clamp(2rem,9.5vw,2.75rem)]">
             Trusted help for<br />
             <span className="text-terracotta">life’s moments.</span>
           </h1>
+          <p className="text-sm text-charcoal/80 leading-relaxed max-w-xs">
+            Book vetted, caring home professionals in minutes—with upfront pricing and zero hassle.
+          </p>
         </div>
 
         <div className="relative z-10 mt-auto px-5 pt-12 pb-5">

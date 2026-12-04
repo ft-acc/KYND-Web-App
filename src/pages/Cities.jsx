@@ -43,9 +43,9 @@ export default function Cities() {
 
   if (loading) {
     return (
-      <div className="pt-32 pb-20 bg-warmlinen min-h-[60vh]">
-        <div className="max-w-6xl mx-auto px-6 text-center">
-          <h1 className="font-heading text-3xl md:text-5xl font-extrabold tracking-tight text-charcoal mt-3">
+      <div className="pt-24 sm:pt-28 md:pt-32 pb-20 bg-warmlinen min-h-[60vh]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 text-center">
+          <h1 className="font-heading text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-extrabold tracking-tight text-charcoal mt-3">
             Loading cities...
           </h1>
         </div>
@@ -54,18 +54,18 @@ export default function Cities() {
   }
 
   return (
-    <div className="pt-32 pb-20 bg-warmlinen min-h-[60vh]">
+    <div className="pt-24 sm:pt-28 md:pt-32 pb-20 bg-warmlinen min-h-[60vh]">
       <Seo
         title="Cities"
         description="See where Kynd is live and browse services by city."
         path="/cities"
       />
-      <div className="max-w-6xl mx-auto px-6 text-center">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 text-center">
         <IonChip color="#7A8D72" outline>
           <IonIcon icon={locationOutline} />
           <IonLabel>{cities.length} cities live</IonLabel>
         </IonChip>
-        <h1 className="font-heading text-3xl md:text-5xl font-extrabold tracking-tight text-charcoal mt-3">
+        <h1 className="font-heading text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-extrabold tracking-tight text-charcoal mt-3">
           Kynd is live in {cities.length} cities
         </h1>
         <p className="mt-3 text-warmgrey max-w-xl mx-auto">

@@ -261,8 +261,8 @@ export default function Services() {
   }
 
   return (
-    <section id="services" className="py-12 md:py-16">
-      <div className="max-w-5xl mx-auto px-6">
+    <section id="services" className="py-10 sm:py-12 md:py-16">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6">
         <div className="text-left">
           {activeCategory ? (
             <>
@@ -274,17 +274,17 @@ export default function Services() {
                 <ChevronLeft className="w-4 h-4" />
                 {activeSubcategory ? activeCategory.name : 'All categories'}
               </button>
-              <h2 className="mt-2 font-heading text-3xl md:text-4xl font-extrabold text-charcoal">
+              <h2 className="mt-2 font-heading text-2xl sm:text-3xl md:text-4xl font-extrabold text-charcoal">
                 {(activeSubcategory || activeCategory).name}
               </h2>
               {(activeSubcategory || activeCategory).description && (
-                <p className="mt-3 text-warmgrey max-w-xl">
+                <p className="mt-2.5 text-sm sm:text-base text-warmgrey max-w-xl">
                   {(activeSubcategory || activeCategory).description}
                 </p>
               )}
             </>
           ) : (
-            <h2 className="font-heading text-3xl md:text-4xl font-extrabold text-charcoal">Categories</h2>
+            <h2 className="font-heading text-2xl sm:text-3xl md:text-4xl font-extrabold text-charcoal">Categories</h2>
           )}
         </div>
 
@@ -335,19 +335,19 @@ export default function Services() {
         </div> */}
 
         <div className="mt-12 md:mt-16">
-          <h3 className="font-heading text-3xl md:text-4xl font-extrabold text-charcoal">Offers</h3>
+          <h3 className="font-heading text-2xl sm:text-3xl md:text-4xl font-extrabold text-charcoal">Offers</h3>
 
-          <div className="mt-6 flex gap-4 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth">
+          <div className="mt-5 sm:mt-6 flex gap-3.5 sm:gap-4 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth">
             {OFFERS.map((offer) => (
               <div
                 key={offer.title}
-                className="snap-start shrink-0 w-[280px] sm:w-[320px] rounded-[2rem] bg-terracotta p-6 flex flex-col justify-between select-none"
+                className="snap-start shrink-0 w-[260px] sm:w-[300px] md:w-[320px] rounded-[1.75rem] sm:rounded-[2rem] bg-terracotta p-5 sm:p-6 flex flex-col justify-between select-none"
               >
                 <div>
                   <span className="inline-flex items-center rounded-full bg-warmlinen text-charcoal font-semibold px-3 py-1.5 text-xs">
                     {offer.badge}
                   </span>
-                  <h4 className="mt-6 font-heading text-2xl md:text-3xl font-bold text-white leading-tight">
+                  <h4 className="mt-5 sm:mt-6 font-heading text-xl sm:text-2xl md:text-3xl font-bold text-white leading-tight">
                     {offer.title}
                   </h4>
                   <p className="mt-1 text-white/80 text-sm">
@@ -392,18 +392,18 @@ export default function Services() {
         </div>
 
         {moments.length > 0 && (
-        <div className="mt-16 md:mt-20">
-          <h3 className="font-heading text-3xl md:text-4xl font-extrabold text-charcoal leading-tight">
+        <div className="mt-14 md:mt-20">
+          <h3 className="font-heading text-2xl sm:text-3xl md:text-4xl font-extrabold text-charcoal leading-tight">
             Sometimes you don't need a service.<br />
             You need help.
           </h3>
 
-          <div className="mt-6 flex gap-4 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth">
+          <div className="mt-5 sm:mt-6 flex gap-3.5 sm:gap-4 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth">
             {moments.map((m) => (
               <Link
                 to={`/help/${m.slug}`}
                 key={m.slug}
-                className="snap-start shrink-0 w-[280px] sm:w-[340px] rounded-[2rem] bg-white border border-lightstone overflow-hidden hover:shadow-soft hover:border-terracotta/40 transition"
+                className="snap-start shrink-0 w-[260px] sm:w-[310px] md:w-[340px] rounded-[1.75rem] sm:rounded-[2rem] bg-white border border-lightstone overflow-hidden hover:shadow-soft hover:border-terracotta/40 transition"
               >
                 <div className="aspect-[4/3] bg-warmlinen p-6 grid place-items-center">
                   {m.image ? (

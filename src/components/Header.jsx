@@ -459,34 +459,35 @@ export default function Header() {
 
   return (
     <header className="app-header">
-      {/* Mobile: minimal, transparent app-style header (wordmark + notifications) */}
-      <div className="md:hidden flex items-center justify-between px-6">
+      {/* Mobile: minimal, transparent app-style header (wordmark + quick links + account) */}
+      <div className="md:hidden flex items-center justify-between px-4 sm:px-6">
         <Link to="/" aria-label="Kynd home" className="flex items-center -my-1">
-          <KyndWordmark className="text-[28px]" />
+          <KyndWordmark className="text-[26px] sm:text-[28px]" />
         </Link>
-        <div className="flex items-center -mr-2">
+        <div className="flex items-center gap-1.5">
           {/* <MobileCartLink /> */}
           <Link
             to="/about"
-            className="mr-1 text-[13px] font-semibold text-charcoal hover:text-terracotta transition"
+            className="text-xs sm:text-[13px] font-semibold text-charcoal hover:text-terracotta px-1.5 py-1 transition"
           >
             About us
           </Link>
           <Link
             to="/bookings"
             aria-label="Notifications"
-            className="inline-flex items-center justify-center w-10 h-10 text-charcoal"
+            className="inline-flex items-center justify-center w-9 h-9 text-charcoal"
           >
-            <Bell className="w-[22px] h-[22px]" strokeWidth={1.75} />
+            <Bell className="w-5 h-5" strokeWidth={1.75} />
           </Link>
+          <AuthButton compact />
         </div>
       </div>
 
       {/* Tablet / desktop: floating pill nav with container-aligned dropdowns */}
       <div className="hidden md:block max-w-5xl mx-auto px-4">
-        <nav className="relative bg-white rounded-full shadow-[0_10px_30px_-12px_rgba(74,46,31,0.18)] ring-1 ring-black/5 px-5 md:px-7 py-3 flex items-center justify-between gap-4">
+        <nav className="relative bg-white rounded-full shadow-[0_10px_30px_-12px_rgba(74,46,31,0.18)] ring-1 ring-black/5 px-5 lg:px-7 py-2.5 lg:py-3 flex items-center justify-between gap-3 lg:gap-4">
           {/* Left links */}
-          <div className="hidden md:flex items-center gap-6 text-[15px] font-medium text-charcoal flex-1">
+          <div className="hidden md:flex items-center gap-4 lg:gap-6 text-sm lg:text-[15px] font-medium text-charcoal flex-1">
             <NavLink to="/" end className={({ isActive }) => `hover:text-terracotta transition ${isActive ? 'text-terracotta' : ''}`}>
               Home
             </NavLink>
@@ -509,7 +510,7 @@ export default function Header() {
           </Link>
 
           {/* Right links */}
-          <div className="hidden md:flex items-center gap-6 text-[15px] font-medium text-charcoal flex-1 justify-end">
+          <div className="hidden md:flex items-center gap-4 lg:gap-6 text-sm lg:text-[15px] font-medium text-charcoal flex-1 justify-end">
             {/* <a href={import.meta.env.BASE_URL + "#how"} className="hover:text-terracotta transition">How it works</a>
             <a href={import.meta.env.BASE_URL + "#faq"} className="hover:text-terracotta transition">FAQs</a> */}
             {/* <CartButton /> */}

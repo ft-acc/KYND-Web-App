@@ -143,7 +143,7 @@ export default function Login() {
                 role="tab"
                 aria-selected={isActive}
                 onClick={() => switchRole(tab.id)}
-                className={`flex-1 whitespace-nowrap rounded-md py-2 px-2.5 text-xs sm:text-[13px] text-center transition ${
+                className={`flex-1 whitespace-nowrap rounded-md py-2 px-1.5 sm:px-2.5 text-[11px] sm:text-[13px] text-center transition ${
                   isActive
                     ? 'bg-white font-semibold text-charcoal shadow-sm'
                     : 'font-medium text-warmgrey hover:text-charcoal'

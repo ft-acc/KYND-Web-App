@@ -36,19 +36,19 @@ export default function FAQ() {
         jsonLd={faqPageSchema(items)}
       />
       <PageHero title="Frequently Asked Questions" subtitle="Everything you need to know about Kynd." />
-      <section className="py-14">
-        <div className="max-w-3xl mx-auto px-6 space-y-3">
+      <section className="py-10 sm:py-14">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 space-y-3">
           {items.map((it, i) => {
             const isOpen = open === i
             return (
               <div key={i} className="rounded-2xl bg-white border border-lightstone shadow-sm">
-                <button onClick={() => setOpen(isOpen ? -1 : i)} className="w-full flex items-center justify-between gap-4 px-5 py-4 text-left">
-                  <span className="font-medium text-charcoal">{it.q}</span>
-                  <span className={`w-7 h-7 grid place-items-center rounded-full bg-charcoal text-white transition ${isOpen ? 'rotate-180' : ''}`}>
+                <button onClick={() => setOpen(isOpen ? -1 : i)} className="w-full flex items-center justify-between gap-3 sm:gap-4 px-4 sm:px-5 py-3.5 sm:py-4 text-left">
+                  <span className="text-sm sm:text-base font-medium text-charcoal leading-snug">{it.q}</span>
+                  <span className={`w-7 h-7 shrink-0 grid place-items-center rounded-full bg-charcoal text-white transition ${isOpen ? 'rotate-180' : ''}`}>
                     <ChevronDown className="w-4 h-4" />
                   </span>
                 </button>
-                {isOpen && <div className="px-5 pb-5 text-sm text-warmgrey -mt-1">{it.a}</div>}
+                {isOpen && <div className="px-4 sm:px-5 pb-4 sm:pb-5 text-sm text-warmgrey leading-relaxed -mt-1">{it.a}</div>}
               </div>
             )
           })}
