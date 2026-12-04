@@ -7,6 +7,9 @@ export default defineConfig({
   plugins: [react()],
   base: process.env.VITE_BASE || '/',
   build: { outDir: 'dist' },
+  ssr: {
+    noExternal: ['@ionic/react', '@ionic/core', 'ionicons', '@stencil/core'],
+  },
   server: {
     host: true,
     port: 5173,

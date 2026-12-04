@@ -26,8 +26,9 @@ function readStoredDeadline() {
 
 // Testing hooks: "?launch=reset" restarts the demo countdown from now and
 // "?launch=preview" holds the landing page open so it can be reviewed.
-const override = new URLSearchParams(window.location.search).get('launch')
-if (override === 'reset' || override === 'preview') {
+const isBrowser = typeof window !== 'undefined'
+const override = isBrowser ? new URLSearchParams(window.location.search).get('launch') : null
+if (isBrowser && (override === 'reset' || override === 'preview')) {
   try {
     localStorage.removeItem(STORAGE_KEY)
   } catch {
@@ -40,7 +41,7 @@ const configured = Date.parse(import.meta.env.VITE_LAUNCH_AT || '')
 const useConfigured = Number.isFinite(configured) && !override
 
 /** Launch moment as an epoch in milliseconds. */
-export const LAUNCH_AT = useConfigured ? configured : readStoredDeadline()
+export const LAUNCH_AT = useConfigured ? configured : (isBrowser ? readStoredDeadline() : 0)
 
 /** Milliseconds left until launch, clamped at 0. */
 export function msUntilLaunch(now = Date.now()) {

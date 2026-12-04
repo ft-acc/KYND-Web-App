@@ -1,0 +1,101 @@
+import React from 'react'
+import { renderToString } from 'react-dom/server'
+import { StaticRouter } from 'react-router-dom'
+import AppRoot from './AppRoot.jsx'
+import { mapCategory, mapSubcategory } from './lib/catalogCategories.js'
+import { mapCatalogService } from './lib/catalogServices.js'
+
+export async function prefetchInitialData(apiBase) {
+  const base = String(apiBase || '').replace(/\/+$/, '')
+  if (!base) return null
+  const getJson = async (path) => {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 2500)
+    try {
+      const res = await fetch(`${base}${path}`, { signal: controller.signal })
+      if (!res.ok) return []
+      const json = await res.json()
+      return Array.isArray(json?.data) ? json.data : []
+    } catch {
+      return []
+    } finally {
+      clearTimeout(timeout)
+    }
+  }
+
+  const [rawCats, rawSubs, rawSvcs] = await Promise.all([
+    getJson('/catalog/categories'),
+    getJson('/catalog/subcategories'),
+    getJson('/catalog/services'),
+  ])
+
+  const categories = rawCats.map(mapCategory)
+  const subcategories = rawSubs.map(mapSubcategory)
+  const services = rawSvcs.map(mapCatalogService)
+  if (!categories.length && !services.length) return null
+  return { categories, subcategories, services }
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+function buildHeadTags(seo) {
+  if (!seo || !seo.title) return ''
+  const tags = [
+    `<title>${escapeHtml(seo.title)}</title>`,
+    seo.description ? `<meta name="description" content="${escapeHtml(seo.description)}" />` : '',
+    seo.robots ? `<meta name="robots" content="${escapeHtml(seo.robots)}" />` : '',
+    seo.url ? `<link rel="canonical" href="${escapeHtml(seo.url)}" />` : '',
+    seo.type ? `<meta property="og:type" content="${escapeHtml(seo.type)}" />` : '',
+    `<meta property="og:site_name" content="Kynd" />`,
+    `<meta property="og:locale" content="en_SG" />`,
+    `<meta property="og:title" content="${escapeHtml(seo.title)}" />`,
+    seo.description ? `<meta property="og:description" content="${escapeHtml(seo.description)}" />` : '',
+    seo.url ? `<meta property="og:url" content="${escapeHtml(seo.url)}" />` : '',
+    seo.image ? `<meta property="og:image" content="${escapeHtml(seo.image)}" />` : '',
+    `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta name="twitter:title" content="${escapeHtml(seo.title)}" />`,
+    seo.description ? `<meta name="twitter:description" content="${escapeHtml(seo.description)}" />` : '',
+    seo.image ? `<meta name="twitter:image" content="${escapeHtml(seo.image)}" />` : '',
+  ].filter(Boolean)
+
+  if (seo.jsonLd) {
+    const payload = Array.isArray(seo.jsonLd)
+      ? {
+          '@context': 'https://schema.org',
+          '@graph': seo.jsonLd.map((item) => {
+            if (!item || typeof item !== 'object') return item
+            const { '@context': _ctx, ...rest } = item
+            return rest
+          }),
+        }
+      : seo.jsonLd
+    const safeJson = JSON.stringify(payload).replace(/<\/script>/gi, '<\\/script>')
+    tags.push(`<script type="application/ld+json" id="kynd-jsonld-page">${safeJson}</script>`)
+  }
+
+  return tags.join('\n    ')
+}
+
+export function render(url, { basename = '', initialData = null } = {}) {
+  const seoCollector = {}
+  const cleanBase = basename ? basename.replace(/\/$/, '') : undefined
+  const appHtml = renderToString(
+    <React.StrictMode>
+      <StaticRouter location={url} basename={cleanBase}>
+        <AppRoot seoCollector={seoCollector} initialData={initialData} />
+      </StaticRouter>
+    </React.StrictMode>
+  )
+
+  return {
+    appHtml,
+    headHtml: buildHeadTags(seoCollector),
+    seo: seoCollector,
+  }
+}

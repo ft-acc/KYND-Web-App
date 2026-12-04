@@ -4,6 +4,7 @@ import { Image as ImageIcon, Star, ShieldCheck, FileText, UserCheck, ChevronLeft
 import { iconForService } from '../../lib/serviceIcon'
 // import { useCart } from '../../context/CartContext'
 import { useAuth } from '../../context/AuthContext'
+import { useSsrContext } from '../../context/SsrContext'
 import { API_BASE, serviceImageUrl } from '../../lib/api'
 import { OFFERS, storeOffer, copyReferralCode } from '../../lib/offers'
 import { fetchCatalogCategories, fetchCatalogSubcategories } from '../../lib/catalogCategories'
@@ -108,11 +109,13 @@ export default function Services() {
   const navigate = useNavigate()
   const location = useLocation()
   const { user, isAuthenticated, token } = useAuth()
+  const { initialData } = useSsrContext()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [categories, setCategories] = useState([])
-  const [subcategories, setSubcategories] = useState([])
-  const [services, setServices] = useState([])
-  const [loading, setLoading] = useState(true)
+  const seededCats = Array.isArray(initialData?.categories) && initialData.categories.length > 0 ? initialData.categories : null
+  const [categories, setCategories] = useState(() => seededCats || [])
+  const [subcategories, setSubcategories] = useState(() => Array.isArray(initialData?.subcategories) ? initialData.subcategories : [])
+  const [services, setServices] = useState(() => Array.isArray(initialData?.services) ? initialData.services : [])
+  const [loading, setLoading] = useState(() => !seededCats)
   const [moments, setMoments] = useState(defaultMoments)
   const [copiedOffer, setCopiedOffer] = useState(null)
   const [savedOffer, setSavedOffer] = useState(null)

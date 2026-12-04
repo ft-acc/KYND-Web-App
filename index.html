@@ -9,10 +9,11 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
+    <!--ssr-head-start-->
     <title>Kynd — Trusted help for life's moments</title>
     <meta
       name="description"
-      content="Book verified house help in Singapore — cleaning, childcare, elderly care, tutors and more. Transparent pricing, on-demand or scheduled."
+      content="Book verified home and office services in Singapore — home cleaning, office cleaning, wellness at home, beauty services, and pest control. Transparent pricing, ASAP or scheduled."
     />
     <meta name="robots" content="index, follow" />
     <meta name="author" content="Kynd" />
@@ -24,7 +25,7 @@
     <meta property="og:title" content="Kynd — Trusted help for life's moments" />
     <meta
       property="og:description"
-      content="Book verified house help in Singapore — cleaning, childcare, elderly care, tutors and more. Transparent pricing, on-demand or scheduled."
+      content="Book verified home and office services in Singapore — home cleaning, office cleaning, wellness at home, beauty services, and pest control. Transparent pricing, ASAP or scheduled."
     />
     <meta property="og:url" content="https://kyndpro.com/" />
     <meta property="og:image" content="https://kyndpro.com/images/people/verified%20pros.png" />
@@ -33,7 +34,7 @@
     <meta name="twitter:title" content="Kynd — Trusted help for life's moments" />
     <meta
       name="twitter:description"
-      content="Book verified house help in Singapore — cleaning, childcare, elderly care, tutors and more."
+      content="Book verified home and office services in Singapore — home cleaning, office cleaning, wellness at home, beauty services, and pest control."
     />
     <meta name="twitter:image" content="https://kyndpro.com/images/people/verified%20pros.png" />
 
@@ -47,7 +48,7 @@
             "name": "Kynd",
             "url": "https://kyndpro.com/",
             "email": "help@kynd.sg",
-            "description": "Book verified house help in Singapore — cleaning, childcare, elderly care, tutors and more.",
+            "description": "Book verified home and office services in Singapore — home cleaning, office cleaning, wellness at home, beauty services, and pest control.",
             "areaServed": { "@type": "City", "name": "Singapore" }
           },
           {
@@ -61,13 +62,15 @@
         ]
       }
     </script>
+    <!--ssr-head-end-->
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Sora:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><!--ssr-outlet--></div>
+    <!--ssr-state-->
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

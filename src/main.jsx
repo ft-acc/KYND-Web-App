@@ -2,13 +2,8 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { setupIonicReact } from '@ionic/react'
-import App from './App.jsx'
-import { CartProvider } from './context/CartContext.jsx'
-import { AuthProvider } from './context/AuthContext.jsx'
-import { BookingsProvider } from './context/BookingsContext.jsx'
-import { ProfileProvider } from './context/ProfileContext.jsx'
-import { ServicesProvider } from './context/ServicesContext.jsx'
-import { LanguageProvider } from './context/LanguageContext.jsx'
+import AppRoot from './AppRoot.jsx'
+import { getInitialData } from './context/SsrContext.jsx'
 
 /* Ionic core CSS — required.
    NOTE: structure.css is intentionally NOT imported because it sets
@@ -33,22 +28,24 @@ import { initNative } from './native.js'
 setupIonicReact({ mode: 'md' })
 initNative() // 'md' = Material Design (Android look) | 'ios' for iOS
 
-ReactDOM.createRoot(document.getElementById('root')).render(
+const container = document.getElementById('root')
+const initialData = getInitialData()
+const tree = (
   <React.StrictMode>
     <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || undefined}>
-      <LanguageProvider>
-        <AuthProvider>
-          <CartProvider>
-            <BookingsProvider>
-              <ProfileProvider>
-                <ServicesProvider>
-                  <App />
-                </ServicesProvider>
-              </ProfileProvider>
-            </BookingsProvider>
-          </CartProvider>
-        </AuthProvider>
-      </LanguageProvider>
+      <AppRoot initialData={initialData} />
     </BrowserRouter>
   </React.StrictMode>
 )
+
+// Hydrate when the server pre-rendered HTML into #root; otherwise mount fresh
+// (dev server, Capacitor native shell, or static fallback).
+const hasSsrMarkup =
+  container.hasChildNodes() &&
+  !(container.childNodes.length === 1 && container.firstChild.nodeType === 8)
+
+if (hasSsrMarkup) {
+  ReactDOM.hydrateRoot(container, tree)
+} else {
+  ReactDOM.createRoot(container).render(tree)
+}

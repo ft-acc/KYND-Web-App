@@ -9,7 +9,7 @@ export async function apiFetch(input, init = {}) {
   const response = await fetch(input, { ...init, credentials: 'include' })
   const path = String(input).split('?')[0]
   const isPublicAuthEndpoint = /\/auth\/(login|signup|session|logout|forgot-password|reset-password)$/.test(path)
-  if (response.status === 401 && !isPublicAuthEndpoint) {
+  if (response.status === 401 && !isPublicAuthEndpoint && typeof window !== 'undefined') {
     window.dispatchEvent(new Event('helpr:session-expired'))
   }
   return response

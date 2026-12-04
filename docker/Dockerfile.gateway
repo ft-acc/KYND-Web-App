@@ -20,7 +20,8 @@ COPY . .
 ENV VITE_API_BASE=${VITE_API_BASE}
 ENV VITE_BASE=${APP_BASE}/
 ENV VITE_SITE_URL=${VITE_SITE_URL}
-RUN npm run build
+RUN npm run build && npm run build:ssr
+RUN npm prune --omit=dev
 
 FROM node:20-alpine AS admin
 ARG APP_BASE=
@@ -69,11 +70,15 @@ RUN npm run build
 FROM nginx:1.27-alpine AS runner
 ARG APP_BASE=
 ENV APP_BASE=${APP_BASE}
-RUN mkdir -p /etc/nginx/snippets
+RUN apk add --no-cache nodejs && mkdir -p /etc/nginx/snippets /app/ssr
 COPY docker/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY docker/entrypoint-gateway.sh /entrypoint-gateway.sh
 RUN sed -i 's/\r$//' /entrypoint-gateway.sh && chmod +x /entrypoint-gateway.sh
 COPY --from=storefront /app/dist /usr/share/nginx/html${APP_BASE}/
+COPY --from=storefront /app/package.json /app/ssr/package.json
+COPY --from=storefront /app/server-ssr.mjs /app/ssr/server-ssr.mjs
+COPY --from=storefront /app/dist/server /app/ssr/dist/server
+COPY --from=storefront /app/node_modules /app/ssr/node_modules
 COPY --from=admin /app/dist /usr/share/nginx/html${APP_BASE}/admin
 COPY --from=provider /app/dist /usr/share/nginx/html${APP_BASE}/provider
 COPY --from=vendor /app/dist /usr/share/nginx/html${APP_BASE}/vendor

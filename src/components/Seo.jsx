@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useSsrContext } from '../context/SsrContext'
 import {
   DEFAULT_DESCRIPTION,
   DEFAULT_OG_IMAGE,
@@ -54,11 +55,23 @@ export default function Seo({
   noindex = false,
   jsonLd,
 }) {
-  useEffect(() => {
-    const fullTitle = pageTitle(title) || DEFAULT_TITLE
-    const url = absoluteUrl(path)
-    const robots = noindex ? 'noindex, nofollow' : 'index, follow'
+  const { seoCollector } = useSsrContext()
+  const fullTitle = pageTitle(title) || DEFAULT_TITLE
+  const url = absoluteUrl(path)
+  const robots = noindex ? 'noindex, nofollow' : 'index, follow'
 
+  // Capture head metadata synchronously during SSR.
+  if (seoCollector) {
+    seoCollector.title = fullTitle
+    seoCollector.description = description
+    seoCollector.url = url
+    seoCollector.robots = robots
+    seoCollector.type = type
+    seoCollector.image = image
+    seoCollector.jsonLd = jsonLd || null
+  }
+
+  useEffect(() => {
     document.title = fullTitle
 
     upsertMeta('name', 'description', description)

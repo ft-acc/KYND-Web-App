@@ -6,6 +6,11 @@ BASE="${BASE%/}"
 ROOT="/usr/share/nginx/html"
 
 cat > /etc/nginx/conf.d/default.conf <<EOF
+map \$http_x_forwarded_proto \$forwarded_proto {
+    default \$http_x_forwarded_proto;
+    ''      \$scheme;
+}
+
 server {
     listen 80;
     server_name _;
@@ -29,7 +34,7 @@ server {
         proxy_set_header Host              \$host;
         proxy_set_header X-Real-IP         \$remote_addr;
         proxy_set_header X-Forwarded-For   \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header X-Forwarded-Proto \$forwarded_proto;
         proxy_read_timeout 60s;
     }
 
@@ -44,7 +49,7 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Host              \$host;
         proxy_set_header X-Forwarded-For   \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header X-Forwarded-Proto \$forwarded_proto;
     }
 
     location = ${BASE}/admin { return 301 ${BASE}/admin/; }
@@ -84,7 +89,20 @@ cat >> /etc/nginx/conf.d/default.conf <<EOF
     }
 
     location ${BASE}/ {
-        try_files \$uri \$uri/ ${BASE}/index.html;
+        try_files \$uri @ssr;
+    }
+
+    location @ssr {
+        proxy_pass http://127.0.0.1:4173;
+        proxy_http_version 1.1;
+        proxy_set_header Host              \$host;
+        proxy_set_header X-Real-IP         \$remote_addr;
+        proxy_set_header X-Forwarded-For   \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$forwarded_proto;
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 10s;
+        proxy_intercept_errors on;
+        error_page 502 503 504 = ${BASE}/index.html;
     }
 
     location = ${BASE}/index.html {
@@ -113,5 +131,16 @@ cat >> /etc/nginx/conf.d/default.conf <<EOF
     }
 }
 EOF
+
+if [ -f /app/ssr/server-ssr.mjs ]; then
+  SSR_PORT=4173 \
+  SSR_HOST=127.0.0.1 \
+  APP_BASE="${BASE}" \
+  SSR_API_BASE="http://backend:3001/api" \
+  SSR_HTML_PATH="${ROOT}${BASE}/index.html" \
+  SSR_ENTRY_PATH="/app/ssr/dist/server/entry-server.js" \
+  NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=96}" \
+  node /app/ssr/server-ssr.mjs &
+fi
 
 exec nginx -g 'daemon off;'

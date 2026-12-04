@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect } from 'react'
 import { fetchCatalogServices } from '../lib/catalogServices'
+import { useSsrContext } from './SsrContext'
 
 const ServicesContext = createContext()
 
@@ -12,8 +13,12 @@ export function useServices() {
 }
 
 export function ServicesProvider({ children }) {
-  const [services, setServices] = useState([])
-  const [loading, setLoading] = useState(true)
+  const { initialData } = useSsrContext()
+  const seeded = Array.isArray(initialData?.services) && initialData.services.length > 0
+    ? initialData.services
+    : null
+  const [services, setServices] = useState(() => seeded || [])
+  const [loading, setLoading] = useState(() => !seeded)
 
   const fetchServices = async (slugs = null) => {
     return fetchCatalogServices(slugs)

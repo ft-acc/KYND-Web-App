@@ -14,7 +14,7 @@ export function slugify(text = '') {
     .replace(/-+/g, '-')
 }
 
-function mapCategory(category) {
+export function mapCategory(category) {
   return {
     id: String(category.id),
     slug: slugify(category.name),
@@ -25,7 +25,7 @@ function mapCategory(category) {
   }
 }
 
-function mapSubcategory(subcategory) {
+export function mapSubcategory(subcategory) {
   const placements = Array.isArray(subcategory.placements) ? subcategory.placements : []
   return {
     id: String(subcategory.id),
