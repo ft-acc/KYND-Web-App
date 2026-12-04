@@ -1,17 +1,13 @@
 import { useNavigate } from 'react-router-dom'
-import { useState, useEffect, useMemo } from 'react'
-import { MapPin, ArrowRight, ShieldCheck } from 'lucide-react'
-import { API_ORIGIN as API_BASE } from '../../lib/api'
+import { useState, useEffect, useMemo, useRef } from 'react'
+import { Search, ArrowRight, ShieldCheck, X } from 'lucide-react'
+import { fetchCatalogCategories, fetchCatalogSubcategories } from '../../lib/catalogCategories'
+import { fetchCatalogServices } from '../../lib/catalogServices'
+import { iconForService } from '../../lib/serviceIcon'
 import OptimizedImage from '../OptimizedImage'
 
 const peopleImage = (name) =>
   import.meta.env.BASE_URL + 'images/people/' + encodeURIComponent(name)
-
-const FALLBACK_CITIES = [
-  { slug: 'singapore', name: 'Singapore' },
-  { slug: 'jurong-east', name: 'Jurong East' },
-  { slug: 'bukit-panjang', name: 'Bukit Panjang' }
-]
 
 const overlay = (left = '40%', top = '10%', bottom = '15%', right = '10%') =>
   [
@@ -21,92 +17,168 @@ const overlay = (left = '40%', top = '10%', bottom = '15%', right = '10%') =>
     `linear-gradient(to left, rgba(245,241,234,1), rgba(245,241,234,0) ${right})`
   ].join(', ')
 
-function LocationSearch({ cities, variant = 'desktop' }) {
+function ServiceSearch({ items, variant = 'desktop' }) {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
+  const [activeIndex, setActiveIndex] = useState(-1)
+  const wrapperRef = useRef(null)
   const isMobile = variant === 'mobile'
+
+  useEffect(() => {
+    const onOutside = (e) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', onOutside)
+    return () => document.removeEventListener('mousedown', onOutside)
+  }, [])
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!q) return cities.slice(0, 6)
-    return cities.filter(c => c.name.toLowerCase().includes(q)).slice(0, 6)
-  }, [cities, query])
+    if (!q) return items.slice(0, 6)
+    const scored = []
+    for (const item of items) {
+      const name = item.name.toLowerCase()
+      const meta = (item.meta || '').toLowerCase()
+      if (name.startsWith(q)) scored.push({ item, rank: 0 })
+      else if (name.includes(q)) scored.push({ item, rank: 1 })
+      else if (meta.includes(q)) scored.push({ item, rank: 2 })
+    }
+    scored.sort((a, b) => a.rank - b.rank || a.item.priority - b.item.priority)
+    return scored.slice(0, 6).map(s => s.item)
+  }, [items, query])
 
-  const go = (city) => {
-    if (city) navigate(`/cities/${city.slug}`)
-    else if (matches.length > 0) navigate(`/cities/${matches[0].slug}`)
-    else navigate('/services')
+  const go = (item) => {
+    setOpen(false)
+    setActiveIndex(-1)
+    if (item) {
+      navigate(item.to)
+    } else if (matches.length > 0) {
+      navigate(matches[0].to)
+    } else {
+      navigate('/services')
+    }
+  }
+
+  const onKeyDown = (e) => {
+    if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      setOpen(true)
+      return
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      setActiveIndex(i => (matches.length ? (i + 1) % matches.length : -1))
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      setActiveIndex(i => (matches.length ? (i <= 0 ? matches.length - 1 : i - 1) : -1))
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      go(activeIndex >= 0 ? matches[activeIndex] : null)
+    } else if (e.key === 'Escape') {
+      setOpen(false)
+      setActiveIndex(-1)
+    }
   }
 
   return (
     <form
-      onSubmit={(e) => { e.preventDefault(); go(null) }}
+      ref={wrapperRef}
+      onSubmit={(e) => { e.preventDefault(); go(activeIndex >= 0 ? matches[activeIndex] : null) }}
       className={isMobile ? 'relative' : 'relative max-w-md'}
     >
-      {isMobile ? (
-        <div className="flex items-center gap-2.5 min-[360px]:gap-3 bg-white rounded-[22px] shadow-[0_16px_36px_-18px_rgba(74,46,31,0.35)] ring-1 ring-black/[0.04] pl-3.5 pr-2.5 min-[360px]:pl-4 min-[360px]:pr-3 py-3.5 focus-within:ring-terracotta/30 transition">
-          <MapPin className="w-[22px] h-[22px] text-terracotta shrink-0" />
-          <div className="flex-1 min-w-0">
-            <p className="text-[clamp(12.5px,3.9vw,15px)] font-semibold text-charcoal leading-tight">
-              Where do you need help?
-            </p>
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => { setQuery(e.target.value); setOpen(true) }}
-              onFocus={() => setOpen(true)}
-              onBlur={() => setTimeout(() => setOpen(false), 150)}
-              placeholder="e.g. Taman Jurong, Singapore"
-              aria-label="Where do you need help?"
-              className="mt-1 w-full min-w-0 bg-transparent text-[clamp(11.5px,3.5vw,13.5px)] text-charcoal placeholder:text-warmgrey/90 outline-none"
-            />
-          </div>
+      <div
+        className={`flex items-center gap-2 bg-white rounded-full border border-lightstone shadow-soft pl-4 pr-1.5 py-1.5 focus-within:border-terracotta focus-within:ring-2 focus-within:ring-terracotta/25 transition ${
+          isMobile ? 'shadow-[0_14px_32px_-16px_rgba(74,46,31,0.35)]' : ''
+        }`}
+      >
+        <Search className="w-4 h-4 text-terracotta shrink-0" />
+        <input
+          type="text"
+          value={query}
+          onChange={(e) => { setQuery(e.target.value); setOpen(true); setActiveIndex(-1) }}
+          onFocus={() => setOpen(true)}
+          onKeyDown={onKeyDown}
+          placeholder="Search services (e.g. cleaning, aircon, massage…)"
+          aria-label="Search services"
+          aria-expanded={open}
+          aria-autocomplete="list"
+          className="flex-1 min-w-0 bg-transparent text-sm text-charcoal placeholder:text-warmgrey outline-none py-1.5"
+        />
+        {query && (
           <button
-            type="submit"
-            aria-label="Find help near you"
-            className="shrink-0 inline-flex items-center justify-center rounded-full bg-terracotta active:bg-charcoal text-white w-10 h-10 min-[360px]:w-11 min-[360px]:h-11 transition"
+            type="button"
+            onClick={() => { setQuery(''); setActiveIndex(-1) }}
+            aria-label="Clear search"
+            className="p-1.5 text-warmgrey hover:text-charcoal transition"
           >
-            <ArrowRight className="w-[18px] h-[18px]" />
+            <X className="w-3.5 h-3.5" />
           </button>
-        </div>
-      ) : (
-        <div className="flex items-center gap-2 bg-white rounded-2xl md:rounded-full border border-lightstone shadow-soft pl-4 pr-1.5 py-1.5 focus-within:border-terracotta focus-within:ring-2 focus-within:ring-terracotta/25 transition">
-          <MapPin className="w-5 h-5 text-terracotta shrink-0" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => { setQuery(e.target.value); setOpen(true) }}
-            onFocus={() => setOpen(true)}
-            onBlur={() => setTimeout(() => setOpen(false), 150)}
-            placeholder="Where do you need help? e.g. Taman Jurong, Singapore"
-            aria-label="Where do you need help?"
-            className="flex-1 min-w-0 bg-transparent text-sm md:text-base text-charcoal placeholder:text-warmgrey outline-none py-2"
-          />
-          <button
-            type="submit"
-            aria-label="Find help near you"
-            className="shrink-0 inline-flex items-center justify-center rounded-full bg-terracotta hover:bg-charcoal text-white w-10 h-10 transition"
-          >
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
-      )}
+        )}
+        <button
+          type="submit"
+          aria-label="Search services"
+          className="shrink-0 inline-flex items-center justify-center rounded-full bg-terracotta hover:bg-charcoal text-white w-9 h-9 transition"
+        >
+          <ArrowRight className="w-4 h-4" />
+        </button>
+      </div>
 
-      {open && matches.length > 0 && (
-        <div className={`absolute left-0 right-0 z-20 bg-white rounded-2xl border border-lightstone shadow-soft p-2 text-left ${isMobile ? 'bottom-full mb-2' : 'top-full mt-2'}`}>
-          {matches.map(c => (
-            <button
-              key={c.slug}
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => go(c)}
-              className="w-full flex items-center gap-2 text-sm text-charcoal hover:bg-accent-50 hover:text-terracotta rounded-xl px-3 py-2 transition"
-            >
-              <MapPin className="w-4 h-4 text-warmgrey" />
-              {c.name}
-            </button>
-          ))}
+      {open && (
+        <div
+          role="listbox"
+          className={`absolute left-0 right-0 z-30 bg-white rounded-2xl border border-lightstone shadow-[0_24px_48px_-12px_rgba(74,46,31,0.22)] p-1.5 text-left ${
+            isMobile ? 'bottom-full mb-2' : 'top-full mt-2'
+          }`}
+        >
+          {matches.length > 0 ? (
+            matches.map((item, idx) => {
+              const Icon = iconForService(item.name)
+              const isHighlighted = idx === activeIndex
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  role="option"
+                  aria-selected={isHighlighted}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseEnter={() => setActiveIndex(idx)}
+                  onClick={() => go(item)}
+                  className={`w-full flex items-center gap-3 rounded-xl px-3 py-2 text-left transition ${
+                    isHighlighted ? 'bg-accent-50 text-terracotta' : 'text-charcoal hover:bg-accent-50/70'
+                  }`}
+                >
+                  <span className="w-8 h-8 rounded-lg bg-warmlinen grid place-items-center shrink-0 overflow-hidden">
+                    {item.img ? (
+                      <OptimizedImage
+                        src={item.img}
+                        alt=""
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <Icon className="w-4 h-4 text-terracotta" strokeWidth={1.75} />
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold truncate leading-tight">
+                      {item.name}
+                    </span>
+                    {item.meta && (
+                      <span className="block text-[11px] text-warmgrey truncate leading-tight mt-0.5">
+                        {item.meta}
+                      </span>
+                    )}
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5 text-warmgrey/70 shrink-0" />
+                </button>
+              )
+            })
+          ) : (
+            <div className="px-3 py-3 text-xs text-warmgrey text-center">
+              No matching services found for &ldquo;{query.trim()}&rdquo;.
+            </div>
+          )}
         </div>
       )}
     </form>
@@ -114,35 +186,87 @@ function LocationSearch({ cities, variant = 'desktop' }) {
 }
 
 export default function Hero() {
-  const [dbCities, setDbCities] = useState([])
+  const [searchItems, setSearchItems] = useState([])
 
   useEffect(() => {
-    const fetchCities = async () => {
-      try {
-        const response = await fetch(`${API_BASE}/api/cities`)
-        const json = await response.json()
-        if (json.data) setDbCities(json.data)
-      } catch (err) {
-        console.error('Error fetching cities:', err)
+    let cancelled = false
+    Promise.all([
+      fetchCatalogCategories().catch(() => []),
+      fetchCatalogSubcategories().catch(() => []),
+      fetchCatalogServices().catch(() => []),
+    ]).then(([categories, subcategories, services]) => {
+      if (cancelled) return
+      const catById = new Map(categories.map(c => [String(c.id), c]))
+      const seen = new Set()
+      const list = []
+
+      // 1. Bookable subcategories (best landing target for broad queries)
+      for (const sub of subcategories) {
+        if (sub.isAddon) continue
+        const entry = services.find(s => String(s.subcategoryId) === String(sub.id))
+        const catId = sub.categoryId || Object.keys(sub.sortIn || {})[0]
+        const cat = catById.get(String(catId))
+        const to = entry?.slug
+          ? `/services/${entry.slug}`
+          : cat?.slug
+            ? `/?category=${cat.slug}&subcategory=${sub.slug}#services`
+            : '/services'
+        const dedupeKey = sub.name.trim().toLowerCase()
+        if (seen.has(dedupeKey)) continue
+        seen.add(dedupeKey)
+        list.push({
+          key: `sub-${sub.id}`,
+          name: sub.name,
+          meta: cat?.name || 'Service',
+          img: sub.img || cat?.img || null,
+          to,
+          priority: 0,
+        })
       }
-    }
-    fetchCities()
+
+      // 2. Individual services
+      for (const s of services) {
+        if (!s.slug || !s.name) continue
+        const dedupeKey = s.name.trim().toLowerCase()
+        if (seen.has(dedupeKey)) continue
+        seen.add(dedupeKey)
+        list.push({
+          key: `svc-${s.id}`,
+          name: s.name,
+          meta: s.categoryName || s.subcategoryName || 'Service',
+          img: s.img || s.groupImg || s.heroImg || null,
+          to: `/services/${s.slug}`,
+          priority: 1,
+        })
+      }
+
+      // 3. Top-level categories
+      for (const c of categories) {
+        const dedupeKey = c.name.trim().toLowerCase()
+        if (seen.has(dedupeKey)) continue
+        seen.add(dedupeKey)
+        list.push({
+          key: `cat-${c.id}`,
+          name: c.name,
+          meta: 'Category',
+          img: c.img || null,
+          to: `/?category=${c.slug}#services`,
+          priority: 2,
+        })
+      }
+
+      setSearchItems(list)
+    })
+    return () => { cancelled = true }
   }, [])
 
-  const cities = dbCities.length > 0
-    ? dbCities.map(city => {
-        const name = city.cityName || city.name
-        return { name, slug: city.slug || name.toLowerCase().replace(/\s+/g, '-') }
-      })
-    : FALLBACK_CITIES
-
   return (
-    <section className="relative overflow-hidden bg-warmlinen">
+    <section className="relative overflow-x-clip bg-warmlinen">
       {/* ---------------- Tablet / desktop: aligned inside max-w-5xl container ---------------- */}
       <div className="hidden md:block pt-28 pb-10">
         <div className="max-w-5xl mx-auto px-4">
           <div className="grid grid-cols-2 gap-8 lg:gap-10 items-center py-4 lg:py-6">
-            <div className="text-left space-y-6">
+            <div className="text-left space-y-5">
               <div>
                 <h1 className="font-heading text-4xl lg:text-5xl font-extrabold tracking-tight text-charcoal leading-[1.06]">
                   Trusted help for<br />
@@ -152,6 +276,8 @@ export default function Hero() {
                   Professional. Background-checked.<br /> Human.
                 </p>
               </div>
+
+              <ServiceSearch items={searchItems} variant="desktop" />
 
               <div className="inline-flex items-center gap-2 rounded-full bg-sage/10 border border-sage/20 px-3.5 py-2 max-w-md text-left">
                 <ShieldCheck className="w-4 h-4 text-sage shrink-0" />
@@ -198,13 +324,10 @@ export default function Hero() {
             Trusted help for<br />
             <span className="text-terracotta">life’s moments.</span>
           </h1>
-          {/* <p className="mt-3.5 font-semibold text-charcoal leading-snug text-[clamp(14px,4.6vw,18px)]">
-            Professional. Background-checked.<br />Human.
-          </p> */}
         </div>
 
         <div className="relative z-10 mt-auto px-5 pt-12 pb-5 space-y-3">
-          {/* <LocationSearch cities={cities} variant="mobile" /> */}
+          <ServiceSearch items={searchItems} variant="mobile" />
 
           <div className="flex items-start gap-2.5 rounded-[18px] bg-sage/20 backdrop-blur-[6px] px-3.5 py-3">
             <ShieldCheck className="w-4 h-4 text-sage shrink-0 mt-0.5" />

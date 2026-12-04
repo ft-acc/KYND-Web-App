@@ -176,14 +176,14 @@ function MobileCartLink() {
 
 /* Hover-aware dropdown menu anchored to the navbar container (equal width,
    strictly inside the navbar container, compact height, and smoothly animated). */
-function NavDropdown({ label, children, noPadding = false }) {
+function NavDropdown({ label, children, noPadding = false, compact = false }) {
   const [open, setOpen] = useState(false)
   const timer = useRef(null)
   const onEnter = () => { clearTimeout(timer.current); setOpen(true) }
   const onLeave = () => { timer.current = setTimeout(() => setOpen(false), 150) }
 
   return (
-    <div className="static" onMouseEnter={onEnter} onMouseLeave={onLeave}>
+    <div className={compact ? 'relative' : 'static'} onMouseEnter={onEnter} onMouseLeave={onLeave}>
       <button
         type="button"
         aria-expanded={open}
@@ -195,7 +195,7 @@ function NavDropdown({ label, children, noPadding = false }) {
       </button>
       <div
         aria-hidden={!open}
-        className={`absolute inset-x-0 top-full pt-2.5 z-30 origin-top transition-all duration-200 ease-out ${
+        className={`absolute ${compact ? 'left-0 w-56' : 'inset-x-0'} top-full pt-2.5 z-30 origin-top transition-all duration-200 ease-out ${
           open
             ? 'opacity-100 translate-y-0 scale-100 pointer-events-auto'
             : 'opacity-0 -translate-y-2 scale-[0.98] pointer-events-none'
@@ -203,7 +203,7 @@ function NavDropdown({ label, children, noPadding = false }) {
       >
         <div
           className={`w-full bg-white rounded-2xl shadow-[0_24px_54px_-12px_rgba(74,46,31,0.24)] ring-1 ring-black/5 overflow-hidden ${
-            noPadding ? '' : 'px-4 py-3'
+            noPadding ? '' : compact ? 'p-2.5' : 'px-4 py-3'
           }`}
         >
           {typeof children === 'function' ? children(() => setOpen(false)) : (
@@ -395,18 +395,18 @@ const ServicesMegaMenu = ({ categories, subcategories, services, onClose }) => {
 
 const CitiesMenu = ({ cities }) => (
   <div>
-    <div className="grid grid-cols-4 gap-x-3 gap-y-1 max-h-[200px] overflow-y-auto">
+    <div className="flex flex-col gap-0.5 max-h-[220px] overflow-y-auto">
       {cities.map(c => (
         <Link
           key={c.slug}
           to={`/cities/${c.slug}`}
-          className="text-sm text-charcoal hover:text-terracotta hover:bg-accent-50 rounded-lg px-2 py-1 transition truncate"
+          className="text-sm text-charcoal hover:text-terracotta hover:bg-accent-50 rounded-lg px-2.5 py-1.5 transition truncate"
         >
           {c.name}
         </Link>
       ))}
     </div>
-    <div className="mt-2.5 pt-2.5 border-t border-lightstone">
+    <div className="mt-2 pt-2 border-t border-lightstone px-2.5">
       <Link to="/cities" className="text-xs font-semibold text-terracotta hover:text-charcoal transition">
         View all cities →
       </Link>
@@ -488,7 +488,7 @@ export default function Header() {
           {/* Left links */}
           <div className="hidden md:flex items-center gap-6 text-[15px] font-medium text-charcoal flex-1">
             <NavLink to="/" end className={({ isActive }) => `hover:text-terracotta transition ${isActive ? 'text-terracotta' : ''}`}>
-              Why us
+              Home
             </NavLink>
             <NavDropdown label="Services" noPadding>
               {(close) => (
@@ -500,7 +500,7 @@ export default function Header() {
                 />
               )}
             </NavDropdown>
-            <NavDropdown label="Cities"><CitiesMenu cities={cities} /></NavDropdown>
+            <NavDropdown label="Cities" compact><CitiesMenu cities={cities} /></NavDropdown>
           </div>
 
           {/* Logo */}

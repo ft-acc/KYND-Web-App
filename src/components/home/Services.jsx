@@ -8,6 +8,7 @@ import { API_BASE, serviceImageUrl } from '../../lib/api'
 import { OFFERS, storeOffer, copyReferralCode } from '../../lib/offers'
 import { fetchCatalogCategories, fetchCatalogSubcategories } from '../../lib/catalogCategories'
 import { fetchCatalogServices } from '../../lib/catalogServices'
+import OptimizedImage from '../OptimizedImage'
 
 // One tile shape for both taxonomy levels. `onClick` makes it a button
 // (categories drill down in place), `subtitle` carries the count line.
@@ -19,32 +20,32 @@ const TaxonomyTile = ({ item, subtitle, onClick }) => {
 
   const inner = (
     <>
-      <div className="relative w-10 h-10 sm:w-12 sm:h-12 md:w-14 md:h-14 shrink-0 rounded-xl bg-warmlinen group-hover:bg-accent-50 grid place-items-center overflow-hidden transition">
+      <div className="relative w-full aspect-[16/10] bg-warmlinen group-hover:bg-accent-50 grid place-items-center overflow-hidden transition">
         {showImage ? (
-          <img
+          <OptimizedImage
             src={item.img}
             alt={item.name}
             loading="lazy"
             decoding="async"
             onError={() => setImgFailed(true)}
-            className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-[1.08] transition duration-300"
+            className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-[1.06] transition duration-300"
           />
         ) : (
-          <Icon className="w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-terracotta group-hover:scale-[1.08] transition duration-300" strokeWidth={1.75} />
+          <Icon className="w-8 h-8 md:w-10 md:h-10 text-terracotta group-hover:scale-[1.08] transition duration-300" strokeWidth={1.75} />
         )}
       </div>
-      <div className="mt-2 flex-1 flex flex-col text-left">
-        <div className="text-sm font-semibold text-charcoal leading-snug line-clamp-2">
+      <div className="p-3 md:p-3.5 flex-1 flex flex-col text-left">
+        <div className="text-sm font-semibold text-charcoal group-hover:text-terracotta leading-snug line-clamp-2 transition">
           {item.name}
         </div>
         {subtitle && (
-          <div className="mt-auto pt-2 text-xs text-warmgrey">{subtitle}</div>
+          <div className="mt-auto pt-1.5 text-xs text-warmgrey">{subtitle}</div>
         )}
       </div>
     </>
   )
 
-  const className = `group relative flex flex-col rounded-2xl bg-white border border-lightstone p-3 md:p-4 transition ${
+  const className = `group relative flex flex-col rounded-2xl bg-white border border-lightstone overflow-hidden transition ${
     interactive ? 'hover:shadow-soft hover:border-terracotta/40' : ''
   }`
 
@@ -59,33 +60,34 @@ const TaxonomyTile = ({ item, subtitle, onClick }) => {
 
 // Leaf of the taxonomy: a bookable service linking to its booking page.
 const ServiceTile = ({ s }) => {
-  const [imgFailed, setImgFailed] = useState(false)
+  const imageCandidates = [s.img, s.groupImg, s.heroImg].filter(Boolean)
+  const [imgIndex, setImgIndex] = useState(0)
   const Icon = iconForService(s.name)
-  const showImage = s.img && !imgFailed
+  const currentImg = imageCandidates[imgIndex]
   return (
     <Link
       to={`/services/${s.slug}`}
-      className="group relative flex flex-col rounded-2xl bg-white border border-lightstone p-3 md:p-4 hover:shadow-soft hover:border-terracotta/40 transition"
+      className="group relative flex flex-col rounded-2xl bg-white border border-lightstone overflow-hidden hover:shadow-soft hover:border-terracotta/40 transition"
     >
-      <div className="relative w-10 h-10 sm:w-12 sm:h-12 md:w-14 md:h-14 shrink-0 rounded-xl bg-warmlinen group-hover:bg-accent-50 grid place-items-center overflow-hidden transition">
-        {showImage ? (
-          <img
-            src={s.img}
+      <div className="relative w-full aspect-[16/10] bg-warmlinen group-hover:bg-accent-50 grid place-items-center overflow-hidden transition">
+        {currentImg ? (
+          <OptimizedImage
+            src={currentImg}
             alt={s.name}
             loading="lazy"
             decoding="async"
-            onError={() => setImgFailed(true)}
-            className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-[1.08] transition duration-300"
+            onError={() => setImgIndex((idx) => idx + 1)}
+            className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-[1.06] transition duration-300"
           />
         ) : (
-          <Icon className="w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-terracotta group-hover:scale-[1.08] transition duration-300" strokeWidth={1.75} />
+          <Icon className="w-8 h-8 md:w-10 md:h-10 text-terracotta group-hover:scale-[1.08] transition duration-300" strokeWidth={1.75} />
         )}
       </div>
-      <div className="mt-2 flex-1 flex flex-col">
-        <div className="text-sm font-semibold text-charcoal leading-snug line-clamp-2">
+      <div className="p-3 md:p-3.5 flex-1 flex flex-col text-left">
+        <div className="text-sm font-semibold text-charcoal group-hover:text-terracotta leading-snug line-clamp-2 transition">
           {s.name}
         </div>
-        <div className="mt-auto pt-2 flex items-center gap-2">
+        <div className="mt-auto pt-1.5 flex items-center gap-2">
           <span className="text-xs font-semibold text-charcoal">
             {s.price === null ? 'Custom quote' : `from S$${s.price}`}
           </span>
@@ -261,7 +263,7 @@ export default function Services() {
   return (
     <section id="services" className="py-12 md:py-16">
       <div className="max-w-5xl mx-auto px-6">
-        <div className="text-center">
+        <div className="text-left">
           {activeCategory ? (
             <>
               <button
@@ -276,7 +278,7 @@ export default function Services() {
                 {(activeSubcategory || activeCategory).name}
               </h2>
               {(activeSubcategory || activeCategory).description && (
-                <p className="mt-3 text-warmgrey max-w-xl mx-auto">
+                <p className="mt-3 text-warmgrey max-w-xl">
                   {(activeSubcategory || activeCategory).description}
                 </p>
               )}
@@ -288,7 +290,7 @@ export default function Services() {
 
         {activeSubcategory ? (
           activeServices.length > 0 ? (
-            <div className="mt-10 grid grid-cols-3 md:grid-cols-4 gap-3 md:gap-4">
+            <div className="mt-10 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5 md:gap-4">
               {activeServices.map(s => <ServiceTile key={s.id} s={s} />)}
             </div>
           ) : (
@@ -298,7 +300,7 @@ export default function Services() {
           )
         ) : activeCategory ? (
           activeSubcategories.length > 0 ? (
-            <div className="mt-10 grid grid-cols-3 md:grid-cols-4 gap-3 md:gap-4">
+            <div className="mt-10 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5 md:gap-4">
               {activeSubcategories.map(sub => (
                 <TaxonomyTile
                   key={sub.id}
@@ -314,7 +316,7 @@ export default function Services() {
             </p>
           )
         ) : (
-          <div className="mt-10 grid grid-cols-3 md:grid-cols-4 gap-3 md:gap-4">
+          <div className="mt-10 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 md:gap-4">
             {categories.map(c => (
               <TaxonomyTile
                 key={c.id}
@@ -405,9 +407,10 @@ export default function Services() {
               >
                 <div className="aspect-[4/3] bg-warmlinen p-6 grid place-items-center">
                   {m.image ? (
-                    <img
+                    <OptimizedImage
                       src={m.image}
                       alt={m.label}
+                      loading="lazy"
                       className="w-full h-full object-cover rounded-2xl"
                     />
                   ) : (
@@ -436,7 +439,7 @@ export default function Services() {
 
           <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-10 items-start">
             <div className="rounded-[2rem] overflow-hidden border border-lightstone bg-warmlinen aspect-[4/3]">
-              <img
+              <OptimizedImage
                 src={import.meta.env.BASE_URL + 'images/people/' + encodeURIComponent('verified pros.png')}
                 alt="3 verified pros together"
                 className="w-full h-full object-cover"
