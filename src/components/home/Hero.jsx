@@ -153,9 +153,9 @@ export default function Hero() {
                 </p>
               </div>
 
-              <div className="inline-flex items-start gap-2.5 rounded-full bg-sage/10 border border-sage/20 px-4 py-3 max-w-md text-left">
-                <ShieldCheck className="w-5 h-5 text-sage shrink-0 mt-0.5" />
-                <p className="text-sm text-warmgrey">
+              <div className="inline-flex items-center gap-2 rounded-full bg-sage/10 border border-sage/20 px-3.5 py-2 max-w-md text-left">
+                <ShieldCheck className="w-4 h-4 text-sage shrink-0" />
+                <p className="text-xs text-warmgrey leading-snug">
                   Every field agent is verified and insured so you can feel at ease.
                 </p>
               </div>
@@ -206,9 +206,9 @@ export default function Hero() {
         <div className="relative z-10 mt-auto px-5 pt-12 pb-5 space-y-3">
           {/* <LocationSearch cities={cities} variant="mobile" /> */}
 
-          <div className="flex items-start gap-3 rounded-[18px] bg-sage/20 backdrop-blur-[6px] px-4 py-3.5">
-            <ShieldCheck className="w-5 h-5 text-sage shrink-0 mt-0.5" />
-            <p className="text-[13.5px] text-warmgrey leading-snug">
+          <div className="flex items-start gap-2.5 rounded-[18px] bg-sage/20 backdrop-blur-[6px] px-3.5 py-3">
+            <ShieldCheck className="w-4 h-4 text-sage shrink-0 mt-0.5" />
+            <p className="text-xs text-warmgrey leading-snug">
               Every pro is verified and insured so you can feel at ease.
             </p>
           </div>

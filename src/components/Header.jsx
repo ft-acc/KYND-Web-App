@@ -1,29 +1,94 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { ChevronDown, User, LogOut, ShoppingBag as Package, UserCircle, Bell } from 'lucide-react'
+import { ChevronDown, ChevronRight, User, LogOut, ShoppingBag as Package, UserCircle, Bell, ShieldCheck, Building2, Briefcase } from 'lucide-react'
 // import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
 import { API_BASE } from '../lib/api'
-import { fetchCatalogCategories } from '../lib/catalogCategories'
+import { fetchCatalogCategories, fetchCatalogSubcategories } from '../lib/catalogCategories'
+import { fetchCatalogServices } from '../lib/catalogServices'
 import { iconForService } from '../lib/serviceIcon'
 import KyndWordmark from './KyndWordmark'
+import OptimizedImage from './OptimizedImage'
 
 function AuthButton({ compact = false }) {
   const { user, isAuthenticated, logout } = useAuth()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const timer = useRef(null)
+  const containerRef = useRef(null)
   const onEnter = () => { clearTimeout(timer.current); setOpen(true) }
   const onLeave = () => { timer.current = setTimeout(() => setOpen(false), 120) }
 
+  useEffect(() => {
+    if (!open) return
+    const handleOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [open])
+
   if (!isAuthenticated) {
+    const base = import.meta.env.BASE_URL
     return (
-      <Link
-        to="/login"
-        className={`inline-flex items-center justify-center rounded-full bg-terracotta hover:bg-charcoal text-white font-semibold transition ${compact ? 'px-3 h-9 text-xs' : 'px-4 py-2 text-sm'}`}
-      >
-        Sign in
-      </Link>
+      <div ref={containerRef} className="relative" onMouseEnter={onEnter} onMouseLeave={onLeave}>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(o => !o)}
+          className={`inline-flex items-center justify-center gap-1.5 rounded-full bg-terracotta hover:bg-charcoal text-white font-semibold transition ${compact ? 'px-3 h-9 text-xs' : 'px-4 py-2 text-sm'}`}
+        >
+          Sign in
+          <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+        </button>
+        {open && (
+          <div className="absolute right-0 top-full pt-3 z-30">
+            <div className="bg-white rounded-2xl shadow-[0_25px_50px_-12px_rgba(74,46,31,0.25)] ring-1 ring-black/5 p-2 min-w-[220px] space-y-0.5">
+              <Link
+                to="/login"
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-accent-50 group transition"
+              >
+                <span className="w-8 h-8 rounded-lg bg-warmlinen grid place-items-center shrink-0 text-terracotta">
+                  <User className="w-4 h-4" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-charcoal group-hover:text-terracotta leading-tight transition">Customer login</span>
+                  <span className="block text-[11px] text-warmgrey leading-tight mt-0.5">Book &amp; manage services</span>
+                </span>
+              </Link>
+              <a
+                href={`${base}vendor/login`}
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-accent-50 group transition"
+              >
+                <span className="w-8 h-8 rounded-lg bg-warmlinen grid place-items-center shrink-0 text-terracotta">
+                  <Building2 className="w-4 h-4" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-charcoal group-hover:text-terracotta leading-tight transition">Vendor login</span>
+                  <span className="block text-[11px] text-warmgrey leading-tight mt-0.5">Partner dashboard</span>
+                </span>
+              </a>
+              <a
+                href={`${base}provider/login`}
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-accent-50 group transition"
+              >
+                <span className="w-8 h-8 rounded-lg bg-warmlinen grid place-items-center shrink-0 text-terracotta">
+                  <Briefcase className="w-4 h-4" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-charcoal group-hover:text-terracotta leading-tight transition">Provider login</span>
+                  <span className="block text-[11px] text-warmgrey leading-tight mt-0.5">Field agent portal</span>
+                </span>
+              </a>
+            </div>
+          </div>
+        )}
+      </div>
     )
   }
 
@@ -36,7 +101,7 @@ function AuthButton({ compact = false }) {
     .toUpperCase()
 
   return (
-    <div className="relative" onMouseEnter={onEnter} onMouseLeave={onLeave}>
+    <div ref={containerRef} className="relative" onMouseEnter={onEnter} onMouseLeave={onLeave}>
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
@@ -110,100 +175,240 @@ function MobileCartLink() {
   )
 }
 
-/* Hover-aware dropdown menu (open on hover for desktop, tap for mobile) */
-function NavDropdown({ label, children, align = 'left' }) {
+/* Hover-aware dropdown menu anchored to the navbar container (equal width,
+   strictly inside the navbar container, compact height, and smoothly animated). */
+function NavDropdown({ label, children, noPadding = false }) {
   const [open, setOpen] = useState(false)
   const timer = useRef(null)
   const onEnter = () => { clearTimeout(timer.current); setOpen(true) }
-  const onLeave = () => { timer.current = setTimeout(() => setOpen(false), 120) }
+  const onLeave = () => { timer.current = setTimeout(() => setOpen(false), 150) }
 
   return (
-    <div className="relative" onMouseEnter={onEnter} onMouseLeave={onLeave}>
+    <div className="static" onMouseEnter={onEnter} onMouseLeave={onLeave}>
       <button
         type="button"
+        aria-expanded={open}
         onClick={() => setOpen(o => !o)}
-        className="inline-flex items-center gap-1 hover:text-terracotta transition"
+        className={`inline-flex items-center gap-1 transition-colors duration-200 ${open ? 'text-terracotta' : 'hover:text-terracotta'}`}
       >
         {label}
-        <ChevronDown className={`w-4 h-4 transition ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${open ? 'rotate-180 text-terracotta' : ''}`} />
       </button>
-      {open && (
+      <div
+        aria-hidden={!open}
+        className={`absolute inset-x-0 top-full pt-2.5 z-30 origin-top transition-all duration-200 ease-out ${
+          open
+            ? 'opacity-100 translate-y-0 scale-100 pointer-events-auto'
+            : 'opacity-0 -translate-y-2 scale-[0.98] pointer-events-none'
+        }`}
+      >
         <div
-          onClick={() => setOpen(false)}
-          className={`absolute top-full pt-3 ${align === 'right' ? 'right-0' : 'left-1/2 -translate-x-1/2'} z-30`}
+          className={`w-full bg-white rounded-2xl shadow-[0_24px_54px_-12px_rgba(74,46,31,0.24)] ring-1 ring-black/5 overflow-hidden ${
+            noPadding ? '' : 'px-4 py-3'
+          }`}
         >
-          <div className="bg-white rounded-2xl shadow-[0_25px_50px_-12px_rgba(74,46,31,0.25)] ring-1 ring-black/5 p-4 min-w-[640px]">
-            {children}
-          </div>
+          {typeof children === 'function' ? children(() => setOpen(false)) : (
+            <div onClick={() => setOpen(false)}>{children}</div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   )
 }
 
-/* One row per category. Deep-links into the home page's services section,
-   which reads ?category= from the URL and shows that category's
-   subcategories (the #services hash scrolls it into view). */
-const CategoryLink = ({ c }) => {
-  const [imgFailed, setImgFailed] = useState(false)
-  const Icon = iconForService(c.name)
-  const showImage = c.img && !imgFailed
+/* Compact visual card for each subcategory inside the Mega Dropdown right pane. */
+const SubcategoryCard = ({ sub, category, to, onClose }) => {
+  const candidates = [sub.img, category?.img].filter(Boolean)
+  const [imgIdx, setImgIdx] = useState(0)
+  const Icon = iconForService(sub.name)
+  const imgSrc = candidates[imgIdx]
+
   return (
     <Link
-      to={`/?category=${c.slug}#services`}
-      className="group flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-accent-50 transition"
+      to={to}
+      onClick={onClose}
+      className="group flex flex-col h-full rounded-xl bg-white border border-lightstone/80 hover:border-terracotta/40 hover:shadow-sm overflow-hidden transition"
     >
-      <div className="relative w-10 h-10 shrink-0 rounded-lg bg-warmlinen grid place-items-center overflow-hidden">
-        {showImage ? (
-          <img
-            src={c.img}
-            alt=""
-            loading="lazy"
-            onError={() => setImgFailed(true)}
-            className="absolute inset-0 w-full h-full object-cover"
+      <div className="relative w-full aspect-[16/10] shrink-0 bg-warmlinen grid place-items-center overflow-hidden">
+        {imgSrc ? (
+          <OptimizedImage
+            src={imgSrc}
+            alt={sub.name}
+            loading="eager"
+            decoding="async"
+            onError={() => setImgIdx(i => i + 1)}
+            className="absolute inset-0 w-full h-full object-cover group-hover:scale-[1.06] transition duration-300"
           />
         ) : (
           <Icon className="w-5 h-5 text-terracotta" strokeWidth={1.75} />
         )}
       </div>
-      <div className="min-w-0">
-        <div className="text-sm font-semibold text-charcoal group-hover:text-terracotta truncate">{c.name}</div>
-        <div className="text-xs text-warmgrey">
-          {c.subcategoryCount > 0 ? `${c.subcategoryCount} options` : 'Coming soon'}
+      <div className="px-2.5 py-2 min-w-0">
+        <div className="text-xs font-semibold text-charcoal group-hover:text-terracotta truncate leading-tight transition">
+          {sub.name}
+        </div>
+        <div className="text-[11px] text-warmgrey leading-tight mt-0.5 truncate">
+          {sub.serviceCount > 0 ? `${sub.serviceCount} option${sub.serviceCount === 1 ? '' : 's'}` : 'Coming soon'}
         </div>
       </div>
     </Link>
   )
 }
 
-const ServicesMenu = ({ categories }) => (
-  <div>
-    <div className="grid grid-cols-2 gap-x-4 gap-y-1 max-h-[60vh] overflow-y-auto">
-      {categories.map(c => <CategoryLink key={c.id} c={c} />)}
+const CategoryThumb = ({ c }) => {
+  const [failed, setFailed] = useState(false)
+  const Icon = iconForService(c.name)
+  return (
+    <div className="relative w-9 h-9 shrink-0 rounded-lg bg-warmlinen grid place-items-center overflow-hidden ring-1 ring-black/5">
+      {c.img && !failed ? (
+        <OptimizedImage
+          src={c.img}
+          alt=""
+          loading="eager"
+          decoding="async"
+          onError={() => setFailed(true)}
+          className="absolute inset-0 w-full h-full object-cover"
+        />
+      ) : (
+        <Icon className="w-4 h-4 text-terracotta" strokeWidth={1.75} />
+      )}
     </div>
-    <div className="mt-3 pt-3 border-t border-lightstone">
-      <Link to="/services" className="text-sm font-semibold text-terracotta hover:text-charcoal">
-        View all services →
-      </Link>
+  )
+}
+
+const ServicesMegaMenu = ({ categories, subcategories, services, onClose }) => {
+  const [activeCatId, setActiveCatId] = useState(null)
+
+  const activeCategory = useMemo(() => {
+    if (!categories.length) return null
+    return categories.find(c => c.id === activeCatId) || categories[0]
+  }, [categories, activeCatId])
+
+  const activeSubcategories = useMemo(() => {
+    if (!activeCategory) return []
+    return subcategories
+      .filter(s => !s.isAddon && s.sortIn && s.sortIn[activeCategory.id] !== undefined)
+      .sort((a, b) => (a.sortIn[activeCategory.id] ?? 0) - (b.sortIn[activeCategory.id] ?? 0))
+  }, [subcategories, activeCategory])
+
+  const linkForSubcategory = (sub) => {
+    const entry = services.find(s => String(s.subcategoryId) === String(sub.id))
+    if (entry?.slug) return `/services/${entry.slug}`
+    return `/?category=${activeCategory.slug}&subcategory=${sub.slug}#services`
+  }
+
+  return (
+    <div className="flex flex-col">
+      <div className="flex min-h-[260px]">
+        {/* Left category rail */}
+        <div className="w-[240px] shrink-0 bg-warmlinen/55 border-r border-lightstone/80 p-2.5 flex flex-col gap-1">
+          {categories.map((c) => {
+            const isActive = activeCategory?.id === c.id
+            return (
+              <Link
+                key={c.id}
+                to={`/?category=${c.slug}#services`}
+                onMouseEnter={() => setActiveCatId(c.id)}
+                onFocus={() => setActiveCatId(c.id)}
+                onClick={onClose}
+                className={`group flex items-center gap-2.5 rounded-xl px-2.5 py-2 transition ${
+                  isActive
+                    ? 'bg-white shadow-sm ring-1 ring-black/5 text-terracotta'
+                    : 'text-charcoal hover:bg-white/70'
+                }`}
+              >
+                <CategoryThumb c={c} />
+                <div className="min-w-0 flex-1">
+                  <div className={`text-xs font-semibold truncate leading-tight ${isActive ? 'text-terracotta' : 'text-charcoal'}`}>
+                    {c.name}
+                  </div>
+                  <div className="text-[11px] text-warmgrey leading-tight mt-0.5">
+                    {c.subcategoryCount > 0 ? `${c.subcategoryCount} categories` : 'Coming soon'}
+                  </div>
+                </div>
+                <ChevronRight className={`w-3.5 h-3.5 shrink-0 transition-transform ${isActive ? 'text-terracotta translate-x-0.5' : 'text-warmgrey/60'}`} />
+              </Link>
+            )
+          })}
+        </div>
+
+        {/* Right subcategories visual grid */}
+        <div className="flex-1 min-w-0 p-4 flex flex-col">
+          {activeCategory && (
+            <>
+              <div className="flex items-baseline justify-between gap-3 pb-3 mb-3 border-b border-lightstone/70">
+                <div className="min-w-0">
+                  <div className="font-heading text-sm font-bold text-charcoal truncate">
+                    {activeCategory.name}
+                  </div>
+                  {activeCategory.description && (
+                    <p className="text-xs text-warmgrey truncate mt-0.5">{activeCategory.description}</p>
+                  )}
+                </div>
+                <Link
+                  to={`/?category=${activeCategory.slug}#services`}
+                  onClick={onClose}
+                  className="text-xs font-semibold text-terracotta hover:text-charcoal shrink-0 transition"
+                >
+                  Explore all →
+                </Link>
+              </div>
+
+              {activeSubcategories.length > 0 ? (
+                <div className="grid grid-cols-3 auto-rows-max items-stretch gap-3 max-h-[360px] overflow-y-auto pr-1">
+                  {activeSubcategories.map((sub) => (
+                    <SubcategoryCard
+                      key={sub.id}
+                      sub={sub}
+                      category={activeCategory}
+                      to={linkForSubcategory(sub)}
+                      onClose={onClose}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="flex-1 grid place-items-center text-xs text-warmgrey">
+                  Coming soon in {activeCategory.name}.
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Compact footer strip */}
+      <div className="px-4 py-2.5 bg-warmlinen/40 border-t border-lightstone/80 flex items-center justify-between gap-4">
+        <span className="inline-flex items-center gap-1.5 text-[11px] text-warmgrey">
+          <ShieldCheck className="w-3.5 h-3.5 text-sage" />
+          Verified &amp; insured Field Agents · Transparent pricing
+        </span>
+        <Link
+          to="/services"
+          onClick={onClose}
+          className="text-xs font-semibold text-terracotta hover:text-charcoal transition"
+        >
+          View all services →
+        </Link>
+      </div>
     </div>
-  </div>
-)
+  )
+}
 
 const CitiesMenu = ({ cities }) => (
   <div>
-    <div className="grid grid-cols-3 gap-x-6 gap-y-2">
+    <div className="grid grid-cols-4 gap-x-3 gap-y-1 max-h-[200px] overflow-y-auto">
       {cities.map(c => (
         <Link
           key={c.slug}
           to={`/cities/${c.slug}`}
-          className="text-sm text-charcoal hover:text-terracotta hover:bg-accent-50 rounded-md px-2 py-1.5 transition"
+          className="text-sm text-charcoal hover:text-terracotta hover:bg-accent-50 rounded-lg px-2 py-1 transition truncate"
         >
           {c.name}
         </Link>
       ))}
     </div>
-    <div className="mt-3 pt-3 border-t border-lightstone">
-      <Link to="/cities" className="text-sm font-semibold text-terracotta hover:text-charcoal">
+    <div className="mt-2.5 pt-2.5 border-t border-lightstone">
+      <Link to="/cities" className="text-xs font-semibold text-terracotta hover:text-charcoal transition">
         View all cities →
       </Link>
     </div>
@@ -213,6 +418,8 @@ const CitiesMenu = ({ cities }) => (
 export default function Header() {
   const [cities, setCities] = useState([])
   const [categories, setCategories] = useState([])
+  const [subcategories, setSubcategories] = useState([])
+  const [services, setServices] = useState([])
 
   useEffect(() => {
     const fetchCities = async () => {
@@ -232,16 +439,23 @@ export default function Header() {
       }
     }
 
-    const fetchCategories = async () => {
+    const fetchTaxonomy = async () => {
       try {
-        setCategories(await fetchCatalogCategories())
+        const [cats, subs, svcs] = await Promise.all([
+          fetchCatalogCategories(),
+          fetchCatalogSubcategories(),
+          fetchCatalogServices(),
+        ])
+        setCategories(cats)
+        setSubcategories(subs)
+        setServices(svcs)
       } catch (error) {
-        console.error('Error fetching categories:', error)
+        console.error('Error fetching catalog taxonomy:', error)
       }
     }
 
     fetchCities()
-    fetchCategories()
+    fetchTaxonomy()
   }, [])
 
   return (
@@ -269,15 +483,24 @@ export default function Header() {
         </div>
       </div>
 
-      {/* Tablet / desktop: existing floating pill nav (unchanged) */}
+      {/* Tablet / desktop: floating pill nav with container-aligned dropdowns */}
       <div className="hidden md:block max-w-5xl mx-auto px-4">
-        <nav className="bg-white rounded-full shadow-[0_10px_30px_-12px_rgba(74,46,31,0.18)] ring-1 ring-black/5 px-5 md:px-7 py-3 flex items-center justify-between gap-4">
+        <nav className="relative bg-white rounded-full shadow-[0_10px_30px_-12px_rgba(74,46,31,0.18)] ring-1 ring-black/5 px-5 md:px-7 py-3 flex items-center justify-between gap-4">
           {/* Left links */}
           <div className="hidden md:flex items-center gap-6 text-[15px] font-medium text-charcoal flex-1">
             <NavLink to="/" end className={({ isActive }) => `hover:text-terracotta transition ${isActive ? 'text-terracotta' : ''}`}>
               Why us
             </NavLink>
-            <NavDropdown label="Services"><ServicesMenu categories={categories} /></NavDropdown>
+            <NavDropdown label="Services" noPadding>
+              {(close) => (
+                <ServicesMegaMenu
+                  categories={categories}
+                  subcategories={subcategories}
+                  services={services}
+                  onClose={close}
+                />
+              )}
+            </NavDropdown>
             <NavDropdown label="Cities"><CitiesMenu cities={cities} /></NavDropdown>
           </div>
 
