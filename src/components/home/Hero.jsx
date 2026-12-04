@@ -279,8 +279,8 @@ export default function Hero() {
                   Trusted help for<br />
                   <span className="text-terracotta">life's moments.</span>
                 </h1>
-                <p className="mt-4 text-base lg:text-lg font-semibold text-charcoal max-w-sm">
-                  Professional. Background-checked.<br /> Human.
+                <p className="mt-4 text-base text-warmgrey leading-relaxed max-w-md">
+                  Book vetted, caring home professionals in minutes—with upfront pricing and zero hassle.
                 </p>
               </div>
 
