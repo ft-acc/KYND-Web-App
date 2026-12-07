@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { Search, ArrowRight, ShieldCheck, X } from 'lucide-react'
+import { Search, ArrowRight, ShieldCheck, X, Star } from 'lucide-react'
 import { fetchCatalogCategories, fetchCatalogSubcategories } from '../../lib/catalogCategories'
 import { fetchCatalogServices } from '../../lib/catalogServices'
 import { iconForService } from '../../lib/serviceIcon'
@@ -133,9 +133,7 @@ function ServiceSearch({ items, variant = 'desktop' }) {
       {open && (
         <div
           role="listbox"
-          className={`absolute left-0 right-0 z-30 bg-white rounded-2xl border border-lightstone shadow-[0_24px_48px_-12px_rgba(74,46,31,0.22)] p-1.5 text-left ${
-            isMobile ? 'bottom-full mb-2' : 'top-full mt-2'
-          }`}
+          className="absolute left-0 right-0 top-full mt-2 z-30 max-h-72 overflow-y-auto bg-white rounded-2xl border border-lightstone shadow-[0_24px_48px_-12px_rgba(74,46,31,0.22)] p-1.5 text-left"
         >
           {matches.length > 0 ? (
             matches.map((item, idx) => {
@@ -283,34 +281,57 @@ export default function Hero() {
     return () => { cancelled = true }
   }, [])
 
+  const navigate = useNavigate()
+  const quickPicks = useMemo(() => {
+    const subs = searchItems.filter((it) => it.priority === 0)
+    const source = subs.length >= 3 ? subs : searchItems
+    return source.slice(0, 5)
+  }, [searchItems])
+
   return (
     <section className="relative overflow-x-clip bg-warmlinen">
       {/* ---------------- Tablet / desktop: aligned inside max-w-5xl container ---------------- */}
-      <div className="hidden md:block pt-24 lg:pt-28 pb-8 lg:pb-10">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6">
-          <div className="grid grid-cols-2 gap-6 lg:gap-10 items-center py-4 lg:py-6">
-            <div className="text-left space-y-4 lg:space-y-5">
-              <div className="inline-flex items-center gap-2 rounded-full bg-sage/10 border border-sage/20 px-3.5 py-2 max-w-md text-left">
+      <div className="hidden md:block pt-24 lg:pt-28 pb-10 lg:pb-12">
+        <div className="max-w-5xl mx-auto px-5 lg:px-6">
+          <div className="grid grid-cols-12 gap-8 lg:gap-10 items-center py-4 lg:py-6">
+            <div className="col-span-6 lg:col-span-6 text-left space-y-4 lg:space-y-5">
+              <div className="inline-flex items-center gap-2 rounded-full bg-sage/10 border border-sage/20 px-3.5 py-1.5 max-w-md text-left">
                 <ShieldCheck className="w-4 h-4 text-sage shrink-0" />
-                <p className="text-xs text-warmgrey leading-snug">
-                  Every field agent is verified and insured so you can feel at ease.
+                <p className="text-xs font-medium text-warmgrey leading-snug">
+                  Every Field Agent is verified and insured for your peace of mind.
                 </p>
               </div>
 
               <div>
                 <h1 className="font-heading text-3xl lg:text-[2.75rem] xl:text-5xl font-extrabold tracking-tight text-charcoal leading-[1.06]">
                   Trusted help for<br />
-                  <span className="text-terracotta">life's moments.</span>
+                  <span className="text-terracotta">life&rsquo;s moments.</span>
                 </h1>
                 <p className="mt-3.5 text-sm lg:text-base text-warmgrey leading-relaxed max-w-md">
-                  Book vetted, caring home professionals in minutes—with upfront pricing and zero hassle.
+                  Book verified Field Agents in minutes&mdash;with upfront pricing and zero hassle.
                 </p>
               </div>
 
               <ServiceSearch items={searchItems} variant="desktop" />
+
+              {quickPicks.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <span className="text-[11px] font-medium text-warmgrey mr-1">Popular:</span>
+                  {quickPicks.slice(0, 4).map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => navigate(item.to)}
+                      className="rounded-full bg-white/80 hover:bg-white border border-lightstone hover:border-terracotta/50 px-3 py-1 text-xs font-medium text-charcoal hover:text-terracotta transition"
+                    >
+                      {item.name}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
-            <div className="relative overflow-hidden aspect-[4/3]">
+            <div className="col-span-6 lg:col-span-6 relative overflow-hidden rounded-3xl aspect-[4/3] shadow-soft ring-1 ring-black/5">
               <OptimizedImage
                 src={peopleImage('women child.png')}
                 alt="A parent and child caring for a plant together"
@@ -319,47 +340,73 @@ export default function Hero() {
               />
               <div
                 className="absolute inset-0 pointer-events-none"
-                style={{ backgroundImage: overlay('22%', '14%', '18%', '14%') }}
+                style={{ backgroundImage: overlay('18%', '10%', '14%', '10%') }}
               />
             </div>
           </div>
         </div>
       </div>
 
-      {/* ---------------- Mobile: purpose-built app home screen ---------------- */}
-      <div className="md:hidden relative flex flex-col min-h-[calc(100svh_-_5.5rem_-_var(--safe-top)_-_var(--safe-bottom))]">
-        {/* Hero image sits behind the content and melts into the linen background */}
-        <div className="absolute inset-x-0 bottom-0 top-[20%] pointer-events-none select-none">
-          <OptimizedImage
-            src={peopleImage('women child.png')}
-            alt="A parent and child caring for a plant together"
-            className="w-full h-full object-cover object-[44%_14%]"
-            draggable="false"
-          />
-          <div
-            className="absolute inset-0"
-            style={{ backgroundImage: overlay('22%', '38%', '20%', '10%') }}
-          />
-        </div>
+      {/* ---------------- Mobile: clean, thumb-friendly responsive layout ---------------- */}
+      <div className="md:hidden pt-[calc(76px_+_var(--safe-top))] pb-6 px-4 sm:px-6">
+        <div className="max-w-xl mx-auto space-y-4">
+          {/* Trust pill */}
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-sage/12 border border-sage/25 px-3 py-1.5">
+            <ShieldCheck className="w-3.5 h-3.5 text-sage shrink-0" />
+            <span className="text-[11px] sm:text-xs font-medium text-charcoal/80 leading-none">
+              Verified &amp; insured Field Agents
+            </span>
+          </div>
 
-        <div className="relative z-10 px-5 sm:px-6 pt-[calc(72px_+_var(--safe-top))] space-y-3">
-          <div className="inline-flex items-start gap-2 rounded-full bg-sage/15 border border-sage/25 backdrop-blur-[6px] px-3 py-1.5">
-            <ShieldCheck className="w-4 h-4 text-sage shrink-0 mt-0.5" />
-            <p className="text-[11px] sm:text-xs text-warmgrey leading-snug">
-              Every field agent is verified and insured so you can feel at ease.
+          {/* Headline & subtitle */}
+          <div>
+            <h1 className="font-heading font-extrabold tracking-tight text-charcoal leading-[1.06] text-[clamp(1.95rem,8.2vw,2.6rem)]">
+              Trusted help for{' '}
+              <span className="text-terracotta block sm:inline">life&rsquo;s moments.</span>
+            </h1>
+            <p className="mt-2.5 text-sm sm:text-[15px] text-warmgrey leading-relaxed max-w-md">
+              Book verified Field Agents in minutes&mdash;with upfront pricing and zero hassle.
             </p>
           </div>
-          <h1 className="font-heading font-extrabold tracking-tight text-charcoal leading-[1.02] text-[clamp(2rem,9.5vw,2.75rem)]">
-            Trusted help for<br />
-            <span className="text-terracotta">life’s moments.</span>
-          </h1>
-          <p className="text-sm text-charcoal/80 leading-relaxed max-w-xs">
-            Book vetted, caring home professionals in minutes—with upfront pricing and zero hassle.
-          </p>
-        </div>
 
-        <div className="relative z-10 mt-auto px-5 pt-12 pb-5">
-          <ServiceSearch items={searchItems} variant="mobile" />
+          {/* Search front-and-center */}
+          <div className="relative z-20">
+            <ServiceSearch items={searchItems} variant="mobile" />
+          </div>
+
+          {/* 1-tap popular quick chips */}
+          {quickPicks.length > 0 && (
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-0.5">
+              {quickPicks.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => navigate(item.to)}
+                  className="shrink-0 rounded-full bg-white border border-lightstone active:scale-[0.98] hover:border-terracotta/50 px-3.5 py-1.5 text-xs font-semibold text-charcoal shadow-[0_1px_2px_rgba(74,46,31,0.06)] transition"
+                >
+                  {item.name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Framed editorial hero card — never collides with text */}
+          <div className="relative rounded-3xl overflow-hidden aspect-[16/10] sm:aspect-[16/9] bg-lightstone shadow-soft ring-1 ring-black/5">
+            <OptimizedImage
+              src={peopleImage('women child.png')}
+              alt="A parent and child caring for a plant together"
+              className="w-full h-full object-cover object-[58%_22%]"
+              draggable="false"
+            />
+            <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-charcoal/65 via-charcoal/20 to-transparent pointer-events-none" />
+            <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/95 backdrop-blur-sm px-3 py-1.5 shadow-sm">
+                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0" />
+                <span className="text-xs font-bold text-charcoal">4.8</span>
+                <span className="text-[11px] text-warmgrey">· Trusted across Singapore</span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
