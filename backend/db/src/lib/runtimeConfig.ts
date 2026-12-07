@@ -52,8 +52,14 @@ export function validateProductionConfig(): void {
   if (airwallexEnv !== 'prod') {
     throw new Error('AIRWALLEX_ENV must be prod in production.');
   }
-  requiredIntegrationValue('AIRWALLEX_CLIENT_ID');
-  requiredIntegrationValue('AIRWALLEX_API_KEY');
+  const hasAwClient = Boolean(process.env.AIRWALLEX_CLIENT_ID?.trim());
+  const hasAwKey = Boolean(process.env.AIRWALLEX_API_KEY?.trim());
+  if (hasAwClient || hasAwKey) {
+    requiredIntegrationValue('AIRWALLEX_CLIENT_ID');
+    requiredIntegrationValue('AIRWALLEX_API_KEY');
+  } else {
+    console.warn('[boot] AIRWALLEX_CLIENT_ID / AIRWALLEX_API_KEY not set — card payments disabled (503) until configured.');
+  }
   const internalToken = process.env.INTERNAL_API_TOKEN?.trim();
   if (internalToken && (internalToken.length < 16 || PLACEHOLDER_SECRET.test(internalToken))) {
     throw new Error('INTERNAL_API_TOKEN must be at least 16 non-placeholder characters in production.');
