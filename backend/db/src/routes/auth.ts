@@ -5,6 +5,12 @@ import pool from '../lib/mysql';
 import { createSessionToken, SESSION_COOKIE_NAME, verifySessionToken } from '../lib/auth';
 import { ensureReferralCode, newReferralCode, validateReferralCode } from '../lib/referrals';
 import {
+  isEmailConfigured,
+  publicAppOrigin,
+  sendPasswordResetEmail,
+  sendWelcomeEmail,
+} from '../lib/email';
+import {
   clearSessionCookie, CUSTOMER_SESSION_COOKIE_NAME, getSession,
   PROVIDER_SESSION_COOKIE_NAME, requireCustomerSession, setSessionCookie,
   VENDOR_SESSION_COOKIE_NAME,
@@ -182,6 +188,13 @@ router.post('/signup', async (req, res) => {
     });
 
     setSessionCookie(res, token, assignedRole);
+
+    // Send account confirmation / welcome email without blocking signup response.
+    sendWelcomeEmail({
+      to: normalizedEmail,
+      name: name.trim(),
+      referralCode,
+    }).catch((err) => console.error('[auth/signup] welcome email failed:', err));
 
     return res.status(201).json({
       id: userId,
@@ -789,18 +802,113 @@ router.get('/oauth/:provider/callback', async (req, res) => {
   }
 });
 
-router.post('/forgot-password', async (_req, res) => {
-  // Email delivery is not configured. Refuse rather than minting unused reset
-  // tokens that accumulate in the database.
-  return res.status(503).json({
-    error: 'Password reset by email is not available yet. Please contact support.',
+function signResetToken(userId: number, email: string, pwPrefix: string, expMs: number): string {
+  const secret = process.env.SESSION_SECRET || '';
+  const payload = Buffer.from(JSON.stringify({ uid: userId, email, exp: expMs }), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', `${secret}:reset:${pwPrefix}`)
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyResetTokenPayload(token: string): { uid: number; email: string; exp: number; payload: string; sig: string } | null {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 2) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+    if (!parsed || typeof parsed.uid !== 'number' || typeof parsed.email !== 'string' || typeof parsed.exp !== 'number') {
+      return null;
+    }
+    if (Date.now() > parsed.exp) return null;
+    return { uid: parsed.uid, email: parsed.email, exp: parsed.exp, payload: parts[0], sig: parts[1] };
+  } catch {
+    return null;
+  }
+}
+
+router.post('/forgot-password', async (req, res) => {
+  if (!isEmailConfigured()) {
+    return res.status(503).json({
+      error: 'Password reset by email is not available yet. Please contact support.',
+    });
+  }
+  const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  if (!rawEmail) {
+    return res.status(400).json({ error: 'Email is required.' });
+  }
+  try {
+    const [rows]: any = await pool.query(
+      `SELECT id, name, email, password_hash, status
+         FROM users
+        WHERE email = ? AND role = 'user'
+        LIMIT 1`,
+      [rawEmail]
+    );
+    const user = rows[0];
+    if (user && user.status === 'active' && user.password_hash) {
+      const token = signResetToken(
+        Number(user.id),
+        user.email,
+        String(user.password_hash).slice(0, 16),
+        Date.now() + 60 * 60 * 1000
+      );
+      const resetUrl = `${publicAppOrigin()}/reset-password?token=${encodeURIComponent(token)}`;
+      await sendPasswordResetEmail({ to: user.email, name: user.name || 'there', resetUrl });
+    }
+  } catch (err) {
+    console.error('[auth/forgot-password] error:', err);
+  }
+  // Always return a generic success message to prevent email enumeration.
+  return res.json({
+    success: true,
+    message: 'If an account matches that email, a password reset link has been sent.',
   });
 });
 
-router.post('/reset-password', async (_req, res) => {
-  return res.status(503).json({
-    error: 'Password reset by email is not available yet. Please contact support.',
-  });
+router.post('/reset-password', async (req, res) => {
+  if (!isEmailConfigured()) {
+    return res.status(503).json({
+      error: 'Password reset by email is not available yet. Please contact support.',
+    });
+  }
+  const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!token || password.length < 8) {
+    return res.status(400).json({ error: 'A valid reset token and a password of at least 8 characters are required.' });
+  }
+  const decoded = verifyResetTokenPayload(token);
+  if (!decoded) {
+    return res.status(400).json({ error: 'This reset link is invalid or has expired.' });
+  }
+  const [rows]: any = await pool.query(
+    `SELECT id, email, password_hash, status
+       FROM users
+      WHERE id = ? AND email = ? AND role = 'user'
+      LIMIT 1`,
+    [decoded.uid, decoded.email]
+  );
+  const user = rows[0];
+  if (!user || user.status !== 'active' || !user.password_hash) {
+    return res.status(400).json({ error: 'This reset link is invalid or has expired.' });
+  }
+  const expected = signResetToken(
+    Number(user.id),
+    user.email,
+    String(user.password_hash).slice(0, 16),
+    decoded.exp
+  ).split('.')[1];
+  const a = Buffer.from(decoded.sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return res.status(400).json({ error: 'This reset link is invalid or has expired.' });
+  }
+  const nextHash = await bcrypt.hash(password, 10);
+  await pool.query(
+    'UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ?',
+    [nextHash, user.id]
+  );
+  return res.json({ success: true, message: 'Password updated. You can now sign in.' });
 });
 
 router.post('/change-password', async (req, res) => {

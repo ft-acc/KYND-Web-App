@@ -28,7 +28,7 @@ export function Sidebar({ section, onSelect, user, onLogout }) {
     <aside className="hidden lg:flex lg:fixed lg:inset-y-0 lg:left-0 lg:w-64 flex-col border-r border-lightstone bg-white">
       <div className="px-6 py-7">
         <p className="font-heading text-3xl font-bold lowercase tracking-tight text-terracotta">kynd</p>
-        <p className="mt-1 text-xs font-semibold uppercase tracking-[0.18em] text-warmgrey">Provider</p>
+        <p className="mt-1 text-xs font-semibold uppercase tracking-[0.18em] text-warmgrey">Field Agent</p>
       </div>
       <nav className="flex-1 px-3 space-y-1">
         {NAV_ITEMS.map((item) => (
@@ -59,7 +59,7 @@ export function MobileDrawer({ open, onClose, section, onSelect, user, onLogout 
         <div className="flex items-start justify-between px-6 py-6">
           <div>
             <p className="font-heading text-3xl font-bold lowercase tracking-tight text-terracotta">kynd</p>
-            <p className="mt-1 text-xs font-semibold uppercase tracking-[0.18em] text-warmgrey">Provider</p>
+            <p className="mt-1 text-xs font-semibold uppercase tracking-[0.18em] text-warmgrey">Field Agent</p>
           </div>
           <button
             onClick={onClose}

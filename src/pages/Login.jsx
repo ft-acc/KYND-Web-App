@@ -17,8 +17,8 @@ const safeRedirect = (target, fallback = '/') => {
 
 const LOGIN_TABS = [
   { id: 'customer', label: 'Customer', placeholder: 'you@example.com' },
-  { id: 'vendor', label: 'Vendor', placeholder: 'partner@company.com' },
-  { id: 'provider', label: 'Kynd Professional', placeholder: 'pro@company.com' },
+  { id: 'vendor', label: 'Partner', placeholder: 'partner@company.com' },
+  { id: 'provider', label: 'Field Agent', placeholder: 'agent@company.com' },
 ]
 
 const VALID_TABS = new Set(LOGIN_TABS.map(t => t.id))
@@ -126,34 +126,40 @@ export default function Login() {
       <Seo title="Sign in" description="Sign in to your Kynd account." path="/login" noindex />
       <AuthShell>
         <h1 className="font-heading text-xl font-bold text-charcoal tracking-tight">
-          Sign in to your account
+          {role === 'vendor'
+            ? 'Partner sign in'
+            : role === 'provider'
+              ? 'Field Agent sign in'
+              : 'Sign in to your account'}
         </h1>
 
-        <div
-          role="tablist"
-          aria-label="Account type"
-          className="mt-5 flex items-center gap-1 rounded-lg bg-warmlinen p-1 border border-lightstone/70"
-        >
-          {LOGIN_TABS.map((tab) => {
-            const isActive = role === tab.id
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => switchRole(tab.id)}
-                className={`flex-1 whitespace-nowrap rounded-md py-2 px-1.5 sm:px-2.5 text-[11px] sm:text-[13px] text-center transition ${
-                  isActive
-                    ? 'bg-white font-semibold text-charcoal shadow-sm'
-                    : 'font-medium text-warmgrey hover:text-charcoal'
-                }`}
-              >
-                {tab.label}
-              </button>
-            )
-          })}
-        </div>
+        {role !== 'customer' && (
+          <div
+            role="tablist"
+            aria-label="Partner portal account type"
+            className="mt-5 flex items-center gap-1 rounded-lg bg-warmlinen p-1 border border-lightstone/70"
+          >
+            {LOGIN_TABS.filter((tab) => tab.id !== 'customer').map((tab) => {
+              const isActive = role === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => switchRole(tab.id)}
+                  className={`flex-1 whitespace-nowrap rounded-md py-2 px-2.5 text-[13px] text-center transition ${
+                    isActive
+                      ? 'bg-white font-semibold text-charcoal shadow-sm'
+                      : 'font-medium text-warmgrey hover:text-charcoal'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              )
+            })}
+          </div>
+        )}
 
         {displayError && (
           <div className="mt-4 rounded-lg bg-red-50 border border-red-200/80 text-red-700 text-xs px-3.5 py-2.5">

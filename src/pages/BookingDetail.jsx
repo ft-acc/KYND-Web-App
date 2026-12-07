@@ -178,6 +178,13 @@ export default function BookingDetail() {
       : booking.scheduledAt ? new Date(booking.scheduledAt).toLocaleString('en-SG', sgt) : '—'
 
   const visits = booking.schedule === 'recurring' ? (booking.occurrences || []) : []
+  const rescheduleEntries = (booking.history || []).filter(
+    h => h?.type === 'rescheduled' || h?.type === 'visit_rescheduled'
+  )
+  const latestReschedule = rescheduleEntries.length > 0
+    ? rescheduleEntries[rescheduleEntries.length - 1]
+    : null
+  const isRescheduled = Boolean(latestReschedule)
 
   return (
     <section className="pt-28 md:pt-32 pb-24">
@@ -191,7 +198,14 @@ export default function BookingDetail() {
 
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h1 className="font-heading text-2xl md:text-3xl font-extrabold text-charcoal">Booking details</h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-heading text-2xl md:text-3xl font-extrabold text-charcoal">Booking details</h1>
+              {isRescheduled && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-900 border border-amber-200 px-2.5 py-0.5 text-[11px] font-semibold">
+                  Updated Schedule
+                </span>
+              )}
+            </div>
             <p className="mt-1 text-xs text-warmgrey">ID #{booking.bookingId}</p>
           </div>
         </div>
@@ -204,8 +218,18 @@ export default function BookingDetail() {
           <div className="flex items-start gap-3">
             <Clock className="w-4 h-4 text-terracotta mt-0.5" />
             <div>
-              <div className="text-xs text-warmgrey">When</div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-warmgrey">When</span>
+                {isRescheduled && (
+                  <span className="inline-flex items-center rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 text-[10px] font-semibold">
+                    Updated Schedule
+                  </span>
+                )}
+              </div>
               <div className="text-sm font-semibold text-charcoal">{whenText}</div>
+              {latestReschedule?.note && (
+                <div className="mt-0.5 text-xs text-amber-800">{latestReschedule.note}</div>
+              )}
             </div>
           </div>
           <div className="flex items-start gap-3">
@@ -239,7 +263,7 @@ export default function BookingDetail() {
             <div className="flex items-start gap-3">
               <StickyNote className="w-4 h-4 text-terracotta mt-0.5" />
               <div className="min-w-0">
-                <div className="text-xs text-warmgrey">Instructions for your Pro</div>
+                <div className="text-xs text-warmgrey">Instructions for your Field Agent</div>
                 <div className="text-sm font-semibold text-charcoal whitespace-pre-line break-words">{booking.notes}</div>
               </div>
             </div>
@@ -249,14 +273,14 @@ export default function BookingDetail() {
         {visits.length > 0 && (
           <div className="mt-5 rounded-2xl bg-white ring-1 ring-lightstone p-5">
             <h2 className="font-heading font-bold text-charcoal">Visit schedule</h2>
-            <p className="mt-1 text-xs text-warmgrey">Repeats {booking.cadence}. Your Pro is reminded before each visit.</p>
+            <p className="mt-1 text-xs text-warmgrey">Repeats {booking.cadence}. Your Field Agent is reminded before each visit.</p>
             <ol className="mt-3 divide-y">
               {visits.map(v => (
                 <li key={v.id || v.seq} className="py-2.5 flex items-center justify-between gap-3">
                   <span className="text-sm text-charcoal">
                     <span className="text-warmgrey mr-2">#{v.seq}</span>
                     {v.scheduledAt ? new Date(v.scheduledAt).toLocaleString('en-SG', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', ...sgt }) : '—'}
-                    <span className="block text-xs text-warmgrey mt-1">{v.providerName || 'Awaiting Pro assignment'}</span>
+                    <span className="block text-xs text-warmgrey mt-1">{v.providerName || 'Awaiting Field Agent assignment'}</span>
                   </span>
                   <div className="flex items-center gap-3 shrink-0">
                     {v.status === 'upcoming' && (
@@ -368,7 +392,7 @@ export default function BookingDetail() {
               className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-terracotta hover:bg-accent-600 text-white font-semibold py-3 px-5 text-sm transition-colors"
             >
               <MessageCircle className="w-4 h-4" />
-              Message your partner
+              Message your Field Agent
             </button>
           </div>
         )}

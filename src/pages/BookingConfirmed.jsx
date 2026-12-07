@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { API_ORIGIN as API_BASE, serviceImageUrl } from '../lib/api'
 import { readLastOrder, saveLastOrder } from '../lib/lastOrder'
+import { clearBookingResume } from '../lib/bookingResume'
+import OptimizedImage from '../components/OptimizedImage'
 
 const confirmationRequests = new Map()
 
@@ -112,6 +114,10 @@ export default function BookingConfirmed() {
   }, [state, token, user?.id, expireSession, retryAttempt])
 
 
+  useEffect(() => {
+    if (order) clearBookingResume()
+  }, [order])
+
   if (!order && !verifying) return <Navigate to="/" replace />
   if (verifying) {
     return (
@@ -160,7 +166,7 @@ export default function BookingConfirmed() {
     : ''
 
   const scheduleLabel = order.schedule === 'instant'
-    ? 'Instant — your Pro is being assigned'
+    ? 'ASAP — your Field Agent is being assigned'
     : order.schedule === 'scheduled'
       ? `Scheduled${order.scheduledAt ? ` for ${new Date(order.scheduledAt).toLocaleString('en-SG', sgt)}` : ''}`
       : `Recurring (${order.cadence})${order.scheduledAt ? ` — first visit ${new Date(order.scheduledAt).toLocaleString('en-SG', sgt)}` : ''}`
@@ -178,7 +184,7 @@ export default function BookingConfirmed() {
         <div className="flex items-center gap-4">
           <div className="w-14 h-14 rounded-full bg-lightstone overflow-hidden shrink-0">
             {p.avatar ? (
-              <img
+              <OptimizedImage
                 src={serviceImageUrl(p.avatar)}
                 alt={p.name}
                 className="w-full h-full object-cover"

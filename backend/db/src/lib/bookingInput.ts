@@ -1,5 +1,7 @@
-import { randomUUID } from 'crypto';
+import { randomBytes } from 'crypto';
 import { normalizePhoneToE164 } from './phone';
+
+const BOOKING_REF_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 const ISO_DATETIME_WITH_ZONE =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -67,5 +69,10 @@ export function parseIsoDateTime(value: unknown): Date | null {
 }
 
 export function newBookingReference(): string {
-  return `KYND-${randomUUID().replace(/-/g, '').toUpperCase()}`;
+  const bytes = randomBytes(6);
+  let suffix = '';
+  for (let i = 0; i < 6; i += 1) {
+    suffix += BOOKING_REF_ALPHABET[bytes[i] % BOOKING_REF_ALPHABET.length];
+  }
+  return `KYND-${suffix}`;
 }

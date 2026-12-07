@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import {
   cancelPaymentIntent, createPaymentIntent, paymentCurrency,
-  AirwallexConfigError, retrievePaymentIntent,
+  AirwallexConfigError, retrievePaymentIntent, verifyWebhookSignature,
 } from '../lib/airwallex';
 import { requireCustomerSession } from '../http/session';
 import { priceOrder, PricingError } from '../lib/pricing';
@@ -19,6 +19,69 @@ import {
 } from '../lib/bookingInput';
 
 const router = Router();
+
+/**
+ * Airwallex server-to-server webhook for payment_intent lifecycle updates.
+ * Authenticated via HMAC-SHA256 signature (x-timestamp + x-signature), not user session.
+ */
+router.post('/webhook', async (req, res) => {
+  const secret = process.env.AIRWALLEX_WEBHOOK_SECRET;
+  if (!secret || secret.trim().length < 8) {
+    return res.status(503).json({ error: 'Airwallex webhook secret is not configured.' });
+  }
+  const rawBody = (req as typeof req & { rawBody?: string }).rawBody ?? JSON.stringify(req.body ?? {});
+  const verification = verifyWebhookSignature(
+    rawBody,
+    req.get('x-timestamp'),
+    req.get('x-signature'),
+    secret,
+  );
+  if (!verification.ok) {
+    return res.status(401).json({ error: 'Invalid webhook signature.' });
+  }
+
+  const eventName = String(req.body?.name || '');
+  const obj = req.body?.data?.object || req.body?.data || {};
+  const intentId = typeof obj?.id === 'string' ? obj.id.trim() : '';
+
+  if (intentId) {
+    if (eventName === 'payment_intent.succeeded') {
+      await pool.query(
+        `UPDATE bookings
+         SET payment_status = 'paid'
+         WHERE payment_intent_id = ? AND payment_status <> 'paid'`,
+        [intentId],
+      );
+    } else if (eventName === 'payment_intent.payment_failed') {
+      await pool.query(
+        `UPDATE bookings
+         SET payment_status = 'failed'
+         WHERE payment_intent_id = ? AND payment_status = 'pending'`,
+        [intentId],
+      );
+      await pool.query(
+        `DELETE FROM first_booking_discount_redemptions
+         WHERE payment_intent_id = ? AND status = 'reserved'`,
+        [intentId],
+      );
+    } else if (eventName === 'payment_intent.cancelled') {
+      await pool.query(
+        `UPDATE bookings
+         SET payment_status = 'cancelled'
+         WHERE payment_intent_id = ? AND payment_status = 'pending'`,
+        [intentId],
+      );
+      await pool.query(
+        `DELETE FROM first_booking_discount_redemptions
+         WHERE payment_intent_id = ? AND status = 'reserved'`,
+        [intentId],
+      );
+    }
+  }
+
+  return res.json({ received: true, event: eventName || null });
+});
+
 router.use(requireCustomerSession);
 
 router.post('/quote', async (req, res) => {
@@ -126,7 +189,7 @@ router.post('/create-intent', async (req, res) => {
         discount: String(priced.discount),
       },
       returnUrl: validatedReturnUrl,
-      descriptor: 'Helpr Services',
+      descriptor: 'KYND Services',
     });
 
     if (priced.offerId === 'first') {

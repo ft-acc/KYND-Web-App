@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Full stack (storefront, admin, provider, superadmin, API) — one origin, path prefixes:
+Full stack (storefront, admin, provider, vendor, superadmin, API) — one origin, path prefixes:
 
 ```bash
 npm run install:all
@@ -23,6 +23,7 @@ npm run dev:all
 | Storefront | http://localhost:5173/ |
 | Admin | http://localhost:5173/admin/ |
 | Provider | http://localhost:5173/provider/ |
+| Vendor (Partner OS) | http://localhost:5173/vendor/ |
 | Superadmin | http://localhost:5173/superadmin/login |
 | API | http://localhost:5173/api (proxied to :3001) |
 
@@ -40,6 +41,7 @@ npm run docker:all
 | Storefront | http://localhost:8080/ |
 | Admin | http://localhost:8080/admin/ |
 | Provider | http://localhost:8080/provider/ |
+| Vendor (Partner OS) | http://localhost:8080/vendor/ |
 | Superadmin | http://localhost:8080/superadmin/login |
 
 Production target: **https://kyndpro.com/** (see `DEPLOYMENT_DOCKER.md` §5 for Contabo Apache + TLS).

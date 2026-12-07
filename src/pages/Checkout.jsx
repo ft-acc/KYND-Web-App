@@ -26,7 +26,7 @@ const inputCls = 'w-full rounded-lg border border-lightstone px-3 py-2 text-sm f
 const NOTES_MAX = 500
 
 export default function Checkout() {
-  const { items, subtotal, clear } = useCart()
+  const { items: cartItems, clear } = useCart()
   const { addBooking } = useBookings()
   const { token, user } = useAuth()
   const { state, pathname } = useLocation()
@@ -38,33 +38,67 @@ export default function Checkout() {
   const [cities, setCities] = useState([])
   const [selectedArea, setSelectedArea] = useState('')
   const [pincode, setPincode] = useState('')
-  const [notes, setNotes] = useState('')
+  const [notes, setNotes] = useState(() => state?.notes || '')
   const [pay, setPay] = useState('card')
   const [submitting, setSubmitting] = useState(false)
   const [payError, setPayError] = useState(null)
   const [serverQuote, setServerQuote] = useState(null)
   const [quoteLoading, setQuoteLoading] = useState(false)
+  const [quoteRetry, setQuoteRetry] = useState(0)
 
   // A returning customer's details, from their most recent booking.
   const lastContact = useLastBookingDetails()
   const [autofilled, setAutofilled] = useState(false)
   const prefilled = useRef(false)
-  const schedule = state?.schedule || 'instant'
-  const scheduledAt = state?.scheduledAt || ''
-  const cadence = state?.cadence || 'weekly'
-  const recurrence = state?.recurrence || null
+  const restoredCheckoutDraft = useRef(null)
+  if (restoredCheckoutDraft.current === null) {
+    try {
+      const raw = sessionStorage.getItem('kynd.checkoutDraft')
+      restoredCheckoutDraft.current = raw ? JSON.parse(raw) : {}
+      if (raw) sessionStorage.removeItem('kynd.checkoutDraft')
+    } catch {
+      restoredCheckoutDraft.current = {}
+    }
+  }
+  const draft = restoredCheckoutDraft.current || {}
+  const items = Array.isArray(state?.items) && state.items.length > 0
+    ? state.items
+    : Array.isArray(draft.items) && draft.items.length > 0
+      ? draft.items
+      : cartItems
+  const subtotal = items.reduce((sum, it) => sum + Number(it.priceFrom || 0) * Number(it.qty || 1), 0)
+  const activeOffer = state?.offer || draft.offer || null
+  const schedule = state?.schedule || draft.schedule || 'scheduled'
+  const scheduledAt = state?.scheduledAt || draft.scheduledAt || ''
+  const cadence = state?.cadence || draft.cadence || 'weekly'
+  const recurrence = state?.recurrence || draft.recurrence || null
+
+  useEffect(() => {
+    if (!draft || !Object.keys(draft).length) return
+    if (draft.name) setName(draft.name)
+    if (draft.phone) setPhone(draft.phone)
+    if (draft.address) setAddress(draft.address)
+    if (draft.city) setCity(draft.city)
+    if (draft.selectedArea) setSelectedArea(draft.selectedArea)
+    if (draft.pincode) setPincode(draft.pincode)
+    if (draft.notes) setNotes(draft.notes)
+    if (draft.pay) setPay(draft.pay)
+  }, [])
   const quotePayload = {
     items,
     addOns: state?.addOns || [],
     schedule,
     scheduledAt: scheduledAt || null,
-    offer: state?.offer || null,
+    offer: activeOffer,
     referralCode: state?.referralCode || null,
   }
   const quoteKey = JSON.stringify(quotePayload)
 
   useEffect(() => {
-    if (!token || !items.length) return
+    if (!token || !items.length) {
+      setQuoteLoading(false)
+      return
+    }
     let ignore = false
     setQuoteLoading(true)
     setServerQuote(null)
@@ -91,7 +125,7 @@ export default function Checkout() {
         if (!ignore) setQuoteLoading(false)
       })
     return () => { ignore = true }
-  }, [items.length, token, quoteKey])
+  }, [items.length, token, quoteKey, quoteRetry])
 
   useEffect(() => {
     if (!lastContact || prefilled.current) return
@@ -184,7 +218,7 @@ export default function Checkout() {
       addOns: pricedQuote?.addOns || state?.addOns || [],
       total: displayTotal,
       schedule, scheduledAt, cadence, recurrence,
-      offer: state?.offer || null,
+      offer: activeOffer,
       referralCode: pricedQuote?.referralCode || state?.referralCode || null,
       contact: { name, phone, address, city, pincode, area: selectedArea },
       notes: notes.trim(),
@@ -244,6 +278,13 @@ export default function Checkout() {
   const submit = async (e) => {
     e.preventDefault()
     if (!token) {
+      try {
+        sessionStorage.setItem('kynd.checkoutDraft', JSON.stringify({
+          name, phone, address, city, selectedArea, pincode, notes, pay,
+          schedule, scheduledAt, cadence, recurrence,
+          items, offer: activeOffer,
+        }))
+      } catch {}
       navigate('/login', { state: { from: pathname } })
       return
     }
@@ -333,8 +374,17 @@ export default function Checkout() {
   }
 
   const sgt = { timeZone: 'Asia/Singapore' }
+  const isRecurring = schedule === 'recurring'
+  useEffect(() => {
+    if (isRecurring && pay === 'cod') setPay('card')
+  }, [isRecurring, pay])
+
+  const visiblePayMethods = isRecurring
+    ? PAY_METHODS.filter(p => p.id !== 'cod')
+    : PAY_METHODS
+
   const scheduleLabel = schedule === 'instant'
-    ? 'Instant — Pro arrives in ~15 min'
+    ? 'ASAP — Field Agent arrives ASAP'
     : schedule === 'scheduled'
       ? `Scheduled${scheduledAt ? ` for ${new Date(scheduledAt).toLocaleString('en-SG', sgt)}` : ''}`
       : `Recurring (${cadence})`
@@ -433,8 +483,16 @@ export default function Checkout() {
 
             <div className="rounded-2xl bg-white ring-1 ring-lightstone p-5">
               <h2 className="font-heading font-bold text-charcoal">Payment method</h2>
+              {isRecurring && (
+                <div className="mt-3 rounded-xl border border-terracotta/30 bg-accent-50/70 p-3 text-xs text-charcoal space-y-1">
+                  <div className="font-semibold text-charcoal">Billed monthly in advance</div>
+                  <p className="text-warmgrey leading-relaxed">
+                    Recurring plans are collected <strong className="text-charcoal">monthly in advance</strong> by card. Cash after service is available for one-time bookings only.
+                  </p>
+                </div>
+              )}
               <div className="mt-4 grid sm:grid-cols-3 gap-3">
-                {PAY_METHODS.map(p => {
+                {visiblePayMethods.map(p => {
                   const active = pay === p.id
                   const Icon = p.icon
                   return (
@@ -445,7 +503,7 @@ export default function Checkout() {
                   )
                 })}
               </div>
-              <p className="mt-3 flex items-center gap-1.5 text-[11px] text-warmgrey"><ShieldCheck className="w-3.5 h-3.5 text-terracotta" /> {pay === 'cod' ? 'Pay the professional in cash after the service.' : 'Secure online payment processed by Airwallex.'}</p>
+              <p className="mt-3 flex items-center gap-1.5 text-[11px] text-warmgrey"><ShieldCheck className="w-3.5 h-3.5 text-terracotta" /> {pay === 'cod' ? 'Pay your Field Agent in cash after the service.' : 'Secure online payment processed by Airwallex.'}</p>
             </div>
           </div>
 
@@ -465,18 +523,28 @@ export default function Checkout() {
                 <span>Total</span><span>{quoteLoading ? 'Updating…' : `S$${displayTotal.toFixed(2)}`}</span>
               </div>
               {payError && <p className="mt-3 text-xs text-red-600">{payError}</p>}
-              <button
-                disabled={submitting || (!!token && (quoteLoading || !quoteMatchesCurrent))}
-                className="mt-5 w-full rounded-full bg-terracotta hover:bg-charcoal disabled:opacity-60 text-white font-semibold py-3 transition"
-              >
-                {submitting
-                  ? 'Processing…'
-                  : token && quoteLoading
-                    ? 'Updating price…'
-                  : pay === 'cod'
-                    ? `Place booking · S$${displayTotal.toFixed(2)}`
-                    : `Pay & confirm · S$${displayTotal.toFixed(2)}`}
-              </button>
+              {token && !quoteLoading && !quoteMatchesCurrent ? (
+                <button
+                  type="button"
+                  onClick={() => setQuoteRetry((n) => n + 1)}
+                  className="mt-5 w-full rounded-full bg-terracotta hover:bg-charcoal text-white font-semibold py-3 transition"
+                >
+                  Retry price check
+                </button>
+              ) : (
+                <button
+                  disabled={submitting || (!!token && quoteLoading)}
+                  className="mt-5 w-full rounded-full bg-terracotta hover:bg-charcoal disabled:opacity-60 text-white font-semibold py-3 transition"
+                >
+                  {submitting
+                    ? 'Processing…'
+                    : token && quoteLoading
+                      ? 'Updating price…'
+                    : pay === 'cod'
+                      ? `Place booking · S$${displayTotal.toFixed(2)}`
+                      : `Pay & confirm · S$${displayTotal.toFixed(2)}`}
+                </button>
+              )}
             </div>
           </aside>
         </form>

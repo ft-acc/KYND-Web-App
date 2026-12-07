@@ -1,5 +1,6 @@
 import { Bell, Search, ChevronDown, Menu } from "lucide-react";
 import { useLocation, useSearchParams } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import { appPathname } from "../lib/app-path";
 
 interface HeaderProps {
@@ -8,12 +9,14 @@ interface HeaderProps {
 
 const pageTitles: Record<string, string> = {
   "/dashboard": "Dashboard",
-  "/clients": "Clients",
-  "/orders": "Jobs",
+  "/clients": "Customers",
+  "/orders": "Orders",
   "/catalog-services": "Catalog",
   "/addons": "Add-ons",
   "/help-moments": "Help Moments",
-  "/pro": "Pro",
+  "/pro": "Providers",
+  "/vendors": "Vendors",
+  "/vendor-payouts": "Vendor Payouts",
   "/analytics": "Analytics",
   "/city-services": "Serviceable City",
   "/settings": "Settings",
@@ -22,26 +25,31 @@ const pageTitles: Record<string, string> = {
 
 const pageSubs: Record<string, string> = {
   "/dashboard": "Welcome back, here's what's happening today.",
-  "/clients": "Manage your clients.",
-  "/orders": "View and manage orders.",
+  "/clients": "Manage your customers.",
+  "/orders": "View and manage customer orders.",
   "/catalog-services": "Manage the modular service catalog.",
   "/addons": "Manage add-on options.",
   "/help-moments": "Manage help moments and subcategories.",
-  "/pro": "Manage pro services.",
+  "/pro": "Manage service providers and skills.",
+  "/vendors": "Manage partner companies and teams.",
+  "/vendor-payouts": "Review and settle vendor payouts.",
   "/analytics": "Track your performance.",
   "/city-services": "Manage serviceable cities.",
   "/settings": "Configure your preferences.",
-  "/users": "Manage admin users.",
+  "/users": "Manage admin and customer accounts.",
 };
 
 export default function Header({ onMenuClick }: HeaderProps) {
   const pathname = appPathname(useLocation().pathname);
   const [searchParams, setSearchParams] = useSearchParams();
+  const { user } = useAuth();
   const query = searchParams.get("q") ?? "";
   const title =
-    Object.entries(pageTitles).find(([key]) => pathname.startsWith(key))?.[1] ?? "Admin Panel";
+    Object.entries(pageTitles).find(([key]) => pathname.startsWith(key))?.[1] ?? "Superadmin Panel";
   const sub =
     Object.entries(pageSubs).find(([key]) => pathname.startsWith(key))?.[1] ?? "";
+  const displayName = user?.name || (user?.role === "super_admin" ? "Superadmin" : "Admin");
+  const initial = displayName.charAt(0).toUpperCase();
 
   return (
     <header className="h-16 bg-warmlinen border-b border-lightstone flex items-center justify-between px-4 md:px-6 shrink-0">
@@ -85,9 +93,9 @@ export default function Header({ onMenuClick }: HeaderProps) {
         {/* Avatar */}
         <button className="flex items-center gap-2.5 hover:bg-white rounded-xl px-2.5 py-1.5 transition group">
           <div className="w-7 h-7 rounded-lg bg-terracotta flex items-center justify-center shadow-sm">
-            <span className="text-white text-xs font-bold">A</span>
+            <span className="text-white text-xs font-bold">{initial}</span>
           </div>
-          <span className="text-sm font-medium text-charcoal hidden sm:block">Admin</span>
+          <span className="text-sm font-medium text-charcoal hidden sm:block">{displayName}</span>
           <ChevronDown size={13} className="text-warmgrey hidden sm:block" />
         </button>
       </div>

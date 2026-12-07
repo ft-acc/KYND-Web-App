@@ -3,6 +3,7 @@ import { ChevronDown } from 'lucide-react'
 import PageHero from '../components/PageHero'
 import Seo from '../components/Seo'
 import { faqPageSchema } from '../lib/schema'
+import { useCmsPage, parseFaqFromCmsBody } from '../lib/cmsPages'
 
 const items = [
   { q: 'What is Kynd?', a: 'Kynd is an on-demand and subscription-based house help platform connecting trained, background-verified Pros with urban homes — for cleaning, laundry, kitchen and bathroom upkeep. Schedule for later or get instant service in 15 minutes.' },
@@ -26,19 +27,22 @@ const items = [
 ]
 
 export default function FAQ() {
+  const cms = useCmsPage('faq')
   const [open, setOpen] = useState(0)
+  const cmsItems = cms?.body ? parseFaqFromCmsBody(cms.body) : []
+  const displayItems = cmsItems.length > 0 ? cmsItems : items
   return (
     <div>
       <Seo
-        title="Frequently asked questions"
-        description="Everything you need to know about Kynd — booking, pricing, Pros, and support."
+        title={cms?.title || 'Frequently asked questions'}
+        description="Everything you need to know about Kynd — booking, pricing, Field Agents, and support."
         path="/frequently-asked-questions"
-        jsonLd={faqPageSchema(items)}
+        jsonLd={faqPageSchema(displayItems)}
       />
-      <PageHero title="Frequently Asked Questions" subtitle="Everything you need to know about Kynd." />
+      <PageHero title={cms?.title || 'Frequently Asked Questions'} subtitle={cms?.subtitle || 'Everything you need to know about Kynd.'} />
       <section className="py-10 sm:py-14">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 space-y-3">
-          {items.map((it, i) => {
+          {displayItems.map((it, i) => {
             const isOpen = open === i
             return (
               <div key={i} className="rounded-2xl bg-white border border-lightstone shadow-sm">

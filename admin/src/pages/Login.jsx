@@ -3,11 +3,18 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { Lock, Mail, AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
+const safeRedirect = (target, fallback = '/dashboard') => {
+  if (typeof target !== 'string') return fallback
+  if (!target.startsWith('/') || target.startsWith('//') || target.startsWith('/\\')) return fallback
+  if (target === '/login' || target === '/signup') return fallback
+  return target
+}
+
 export default function Login() {
   const { login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const redirectTo = location.state?.from || '/dashboard'
+  const redirectTo = safeRedirect(location.state?.from, '/dashboard')
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -21,7 +28,7 @@ export default function Login() {
     setLoading(true)
     try {
       await login({ email, password })
-      navigate(redirectTo === '/login' ? '/dashboard' : redirectTo, { replace: true })
+      navigate(redirectTo, { replace: true })
     } catch (err) {
       setError(err.message || 'Unable to sign in.')
     } finally {

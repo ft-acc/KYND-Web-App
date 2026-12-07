@@ -225,8 +225,8 @@ export default function ProPage() {
     <div className="space-y-5 pb-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-charcoal">Partners</h1>
-          <p className="text-sm text-warmgrey mt-0.5">Manage professionals and their services</p>
+          <h1 className="text-2xl font-bold text-charcoal">Providers</h1>
+          <p className="text-sm text-warmgrey mt-0.5">Manage service providers and their skills</p>
         </div>
         <div className="flex items-center gap-2">
           <div className="relative">
@@ -243,7 +243,7 @@ export default function ProPage() {
             onClick={() => setShowModal(true)}
             className="inline-flex items-center gap-1.5 text-sm font-semibold bg-terracotta hover:bg-accent-700 text-white px-4 py-2 rounded-xl transition shadow-sm shadow-soft"
           >
-            <Plus size={14} /> Add Partner
+            <Plus size={14} /> Add Provider
           </button>
         </div>
       </div>
@@ -368,9 +368,9 @@ export default function ProPage() {
             <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl w-full sm:max-w-md border border-lightstone overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[calc(100dvh-2rem)]">
               <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-lightstone shrink-0">
                 <div>
-                  <h2 className="text-base font-bold text-charcoal">{editing ? "Edit Partner" : "Add Partner"}</h2>
+                  <h2 className="text-base font-bold text-charcoal">{editing ? "Edit Provider" : "Add Provider"}</h2>
                   <p className="text-xs text-warmgrey mt-0.5">
-                    {editing ? "Update the partner's details and services" : "Fill in the details below"}
+                    {editing ? "Update the provider's details and services" : "Fill in the details below"}
                   </p>
                 </div>
                 <button onClick={handleClose} className="p-1.5 hover:bg-accent-50 rounded-lg transition">
@@ -510,7 +510,7 @@ export default function ProPage() {
                     disabled={saving}
                     className="flex-1 px-4 py-2.5 text-sm font-semibold bg-terracotta hover:bg-accent-700 text-white rounded-xl transition disabled:opacity-60"
                   >
-                    {editing ? (saving ? "Saving..." : "Save Changes") : saving ? "Adding..." : "Add Partner"}
+                    {editing ? (saving ? "Saving..." : "Save Changes") : saving ? "Adding..." : "Add Provider"}
                   </button>
                 </div>
               </form>

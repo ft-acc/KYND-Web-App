@@ -36,7 +36,12 @@ app.use((_req, res, next) => {
 });
 app.use(corsMiddleware);
 app.use(cookieParser());
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({
+  limit: '1mb',
+  verify: (req, _res, buf) => {
+    (req as express.Request & { rawBody?: string }).rawBody = buf.toString('utf8');
+  },
+}));
 
 // Service artwork. Next.js served `public/` automatically; the SPAs resolve
 // image URLs against this origin with `/api` stripped. Files committed under

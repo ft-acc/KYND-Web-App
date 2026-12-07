@@ -47,7 +47,10 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const checkId = ++sessionCheckId.current
-    fetch(`${API_BASE}/auth/session`, { credentials: 'include' })
+    fetch(`${API_BASE}/auth/session`, {
+      credentials: 'include',
+      headers: { 'X-Helpr-Expected-Role': 'vendor' },
+    })
       .then(async (response) => {
         if (checkId !== sessionCheckId.current) return
         if (response.status === 401) {
@@ -70,7 +73,11 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const onExpired = () => {
       setUser(null)
-      fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'include' }).catch(() => {})
+      fetch(`${API_BASE}/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'X-Helpr-Expected-Role': 'vendor' },
+      }).catch(() => {})
     }
     window.addEventListener('helpr:session-expired', onExpired)
     return () => window.removeEventListener('helpr:session-expired', onExpired)
@@ -115,7 +122,11 @@ export function AuthProvider({ children }) {
   const logout = useCallback(async () => {
     setUser(null)
     try {
-      await fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'include' })
+      await fetch(`${API_BASE}/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'X-Helpr-Expected-Role': 'vendor' },
+      })
     } catch {}
   }, [])
 

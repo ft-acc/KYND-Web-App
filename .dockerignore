@@ -19,3 +19,12 @@ ios
 *.log
 **/*.tsbuildinfo
 *.md
+mysql-data/
+*.sql
+*.sql.*
+*.dump
+*.dump.*
+*.bak
+*.bak.*
+*.pem
+*.key

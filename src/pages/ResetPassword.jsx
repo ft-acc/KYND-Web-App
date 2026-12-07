@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Eye, EyeOff, Lock, Loader2, CheckCircle } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -8,7 +8,13 @@ export default function ResetPassword() {
   const { resetPassword } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const token = searchParams.get('token')
+  const [token] = useState(() => searchParams.get('token'))
+
+  useEffect(() => {
+    if (searchParams.has('token') && typeof window !== 'undefined') {
+      window.history.replaceState({}, '', window.location.pathname)
+    }
+  }, [searchParams])
 
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')

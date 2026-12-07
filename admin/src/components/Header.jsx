@@ -16,7 +16,7 @@ const pageSubs = {
   '/orders': 'View and manage orders.',
   '/services': 'Browse the service catalog.',
   '/clients': 'Manage your clients.',
-  '/providers': 'Manage partners and their assignments.',
+  '/providers': 'Manage providers and their assignments.',
 }
 
 export default function Header({ onMenuClick }) {

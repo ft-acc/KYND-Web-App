@@ -70,7 +70,14 @@ function VendorCard({ vendor }) {
   )
 }
 
+const ROLE_LABELS = {
+  vendor_owner: 'Owner',
+  vendor_manager: 'Manager',
+  vendor_field: 'Field Agent',
+}
+
 function UserChip({ user, onLogout }) {
+  const roleLabel = ROLE_LABELS[user?.role] || user?.role?.replace('vendor_', '') || ''
   return (
     <div className="border-t border-lightstone p-4">
       <div className="flex items-center gap-3">
@@ -79,7 +86,7 @@ function UserChip({ user, onLogout }) {
         </span>
         <div className="min-w-0">
           <p className="text-sm font-semibold text-charcoal truncate">{user?.name || user?.email}</p>
-          <p className="text-xs text-warmgrey capitalize truncate">{user?.role?.replace('vendor_', '') || ''}</p>
+          <p className="text-xs text-warmgrey truncate">{roleLabel}</p>
         </div>
       </div>
       <button
@@ -98,7 +105,7 @@ export function Sidebar({ vendor, user, badges, canSeeMoney, onLogout }) {
     <aside className="hidden lg:flex lg:fixed lg:inset-y-0 lg:left-0 lg:w-64 flex-col border-r border-lightstone bg-white">
       <div className="px-6 py-6">
         <p className="font-heading text-3xl font-bold lowercase tracking-tight text-terracotta">kynd</p>
-        <p className="mt-1 text-xs font-semibold uppercase tracking-[0.18em] text-warmgrey">Partner OS</p>
+        <p className="mt-1 text-xs font-semibold uppercase tracking-[0.18em] text-warmgrey">Partner / Service Provider</p>
       </div>
       <VendorCard vendor={vendor} />
       <nav className="flex-1 px-3 space-y-1 overflow-y-auto">
@@ -128,7 +135,7 @@ export function MobileDrawer({ open, onClose, vendor, user, badges, canSeeMoney,
         <div className="flex items-start justify-between px-6 py-6">
           <div>
             <p className="font-heading text-3xl font-bold lowercase tracking-tight text-terracotta">kynd</p>
-            <p className="mt-1 text-xs font-semibold uppercase tracking-[0.18em] text-warmgrey">Partner OS</p>
+            <p className="mt-1 text-xs font-semibold uppercase tracking-[0.18em] text-warmgrey">Partner / Service Provider</p>
           </div>
           <button
             onClick={onClose}

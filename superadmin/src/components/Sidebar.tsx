@@ -16,6 +16,7 @@ import {
   Wrench,
   HeartHandshake,
   Handshake,
+  FileText,
 } from "lucide-react";
 import clsx from "clsx";
 import { useEffect, useState } from "react";
@@ -34,10 +35,11 @@ const navItems = [
   { label: "Catalog", href: "/catalog-services", icon: Layers },
   { label: "Add-ons", href: "/addons", icon: PackagePlus },
   { label: "Help moments", href: "/help-moments", icon: HeartHandshake },
-  { label: "Pro", href: "/pro", icon: Wrench },
-  { label: "Vendor management", href: "/vendors", icon: Handshake },
+  { label: "Field Agents", href: "/pro", icon: Wrench },
+  { label: "Partners / Service Providers", href: "/vendors", icon: Handshake },
   { label: "Analytics", href: "/analytics", icon: BarChart2 },
   { label: "Serviceable City", href: "/city-services", icon: Building2 },
+  { label: "Pages CMS", href: "/pages", icon: FileText },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
 

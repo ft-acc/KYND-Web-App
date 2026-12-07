@@ -38,13 +38,18 @@ function ServiceSearch({ items, variant = 'desktop' }) {
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return items.slice(0, 6)
+    const tokens = q.split(/\s+/).filter(Boolean)
     const scored = []
     for (const item of items) {
       const name = item.name.toLowerCase()
       const meta = (item.meta || '').toLowerCase()
+      const keywords = (item.keywords || '').toLowerCase()
+      const haystack = `${name} ${meta} ${keywords}`
       if (name.startsWith(q)) scored.push({ item, rank: 0 })
       else if (name.includes(q)) scored.push({ item, rank: 1 })
-      else if (meta.includes(q)) scored.push({ item, rank: 2 })
+      else if (tokens.length > 1 && tokens.every(t => name.includes(t))) scored.push({ item, rank: 2 })
+      else if (meta.includes(q) || keywords.includes(q)) scored.push({ item, rank: 3 })
+      else if (tokens.every(t => haystack.includes(t))) scored.push({ item, rank: 4 })
     }
     scored.sort((a, b) => a.rank - b.rank || a.item.priority - b.item.priority)
     return scored.slice(0, 6).map(s => s.item)
@@ -200,24 +205,39 @@ export default function Hero() {
       const seen = new Set()
       const list = []
 
+      const searchKeywordsFor = (name = '', category = '') => {
+        const text = `${name} ${category}`.toLowerCase()
+        const extra = []
+        if (text.includes('general package') || text.includes('general home cleaning') || text.includes('one-time cleaning') || (text.includes('cleaning') && !text.includes('office') && !text.includes('aircon') && !text.includes('ac '))) {
+          extra.push('home cleaning house cleaning domestic cleaning maid')
+        }
+        if (text.includes('aircon') || /\bac\b/.test(text)) extra.push('ac aircon air conditioning')
+        if (text.includes('baby') || text.includes('child')) extra.push('babysitter nanny childcare')
+        if (text.includes('massage') || text.includes('wellness')) extra.push('spa massage wellness')
+        return extra.join(' ')
+      }
+
       // 1. Bookable subcategories (best landing target for broad queries)
       for (const sub of subcategories) {
         if (sub.isAddon) continue
         const entry = services.find(s => String(s.subcategoryId) === String(sub.id))
         const catId = sub.categoryId || Object.keys(sub.sortIn || {})[0]
         const cat = catById.get(String(catId))
+        const isCleaningGeneralPkg = sub.name.trim().toLowerCase() === 'general package' && /cleaning/i.test(cat?.name || '')
+        const displayName = isCleaningGeneralPkg ? 'General Home Cleaning' : sub.name
         const to = entry?.slug
           ? `/services/${entry.slug}`
           : cat?.slug
             ? `/?category=${cat.slug}&subcategory=${sub.slug}#services`
             : '/services'
-        const dedupeKey = sub.name.trim().toLowerCase()
+        const dedupeKey = displayName.trim().toLowerCase()
         if (seen.has(dedupeKey)) continue
         seen.add(dedupeKey)
         list.push({
           key: `sub-${sub.id}`,
-          name: sub.name,
+          name: displayName,
           meta: cat?.name || 'Service',
+          keywords: searchKeywordsFor(displayName, cat?.name || ''),
           img: sub.img || cat?.img || null,
           to,
           priority: 0,
@@ -230,10 +250,12 @@ export default function Hero() {
         const dedupeKey = s.name.trim().toLowerCase()
         if (seen.has(dedupeKey)) continue
         seen.add(dedupeKey)
+        const meta = s.category || s.subcategory || 'Service'
         list.push({
           key: `svc-${s.id}`,
           name: s.name,
-          meta: s.categoryName || s.subcategoryName || 'Service',
+          meta,
+          keywords: searchKeywordsFor(`${s.name} ${s.subcategory || ''}`, s.category || ''),
           img: s.img || s.groupImg || s.heroImg || null,
           to: `/services/${s.slug}`,
           priority: 1,
@@ -249,6 +271,7 @@ export default function Hero() {
           key: `cat-${c.id}`,
           name: c.name,
           meta: 'Category',
+          keywords: searchKeywordsFor(c.name, ''),
           img: c.img || null,
           to: `/?category=${c.slug}#services`,
           priority: 2,

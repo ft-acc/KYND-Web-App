@@ -8,6 +8,7 @@ const require = createRequire(import.meta.url);
 const {
   CUSTOMER_SESSION_COOKIE_NAME,
   PROVIDER_SESSION_COOKIE_NAME,
+  VENDOR_SESSION_COOKIE_NAME,
   getSessionToken,
 } = require('../dist/http/session');
 
@@ -24,17 +25,20 @@ const request = (originalUrl, role, cookies) => {
   };
 };
 
-test('customer and provider cookies remain isolated when both exist', () => {
+test('customer, provider, and vendor cookies remain isolated when all exist', () => {
   const cookies = {
     admin_session: 'legacy-admin',
     [CUSTOMER_SESSION_COOKIE_NAME]: 'customer-session',
     [PROVIDER_SESSION_COOKIE_NAME]: 'provider-session',
+    [VENDOR_SESSION_COOKIE_NAME]: 'vendor-session',
   };
 
   assert.equal(getSessionToken(request('/api/messages', 'user', cookies)), 'customer-session');
   assert.equal(getSessionToken(request('/api/messages', 'provider', cookies)), 'provider-session');
+  assert.equal(getSessionToken(request('/api/auth/logout', 'vendor', cookies)), 'vendor-session');
   assert.equal(getSessionToken(request('/api/bookings', null, cookies)), 'customer-session');
   assert.equal(getSessionToken(request('/api/provider/bookings', null, cookies)), 'provider-session');
+  assert.equal(getSessionToken(request('/api/vendor/home', null, cookies)), 'vendor-session');
   assert.equal(getSessionToken(request('/api/orders', null, cookies)), 'legacy-admin');
 });
 

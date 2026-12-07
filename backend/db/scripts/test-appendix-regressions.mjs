@@ -108,7 +108,7 @@ test('provider assignment locks the roster before checking and saving a booking'
   const bookings = fs.readFileSync(
     path.join(projectRoot, 'backend/db/src/routes/bookings.ts'),
     'utf8'
-  );
+  ).replace(/\r\n/g, '\n');
   const createRoute = bookings.slice(
     bookings.indexOf("router.post('/',"),
     bookings.indexOf("router.get('/',")

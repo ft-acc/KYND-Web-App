@@ -21,6 +21,7 @@ declare global {
 
 export const CUSTOMER_SESSION_COOKIE_NAME = `${SESSION_COOKIE_NAME}_customer`;
 export const PROVIDER_SESSION_COOKIE_NAME = `${SESSION_COOKIE_NAME}_provider`;
+export const VENDOR_SESSION_COOKIE_NAME = `${SESSION_COOKIE_NAME}_vendor`;
 
 const CUSTOMER_SESSION_PATHS = [
   /^\/bookings(?:\/|$)/,
@@ -42,6 +43,7 @@ function expectedSessionRole(req: Request): string | undefined {
 
   const pathname = apiPath(req);
   if (pathname.startsWith('/provider/')) return 'provider';
+  if (pathname.startsWith('/vendor/')) return 'vendor';
   if (CUSTOMER_SESSION_PATHS.some((pattern) => pattern.test(pathname))) return 'user';
   return undefined;
 }
@@ -49,6 +51,7 @@ function expectedSessionRole(req: Request): string | undefined {
 function cookieNameForRole(role?: string): string {
   if (role === 'user') return CUSTOMER_SESSION_COOKIE_NAME;
   if (role === 'provider') return PROVIDER_SESSION_COOKIE_NAME;
+  if (role === 'vendor' || role?.startsWith('vendor_')) return VENDOR_SESSION_COOKIE_NAME;
   return SESSION_COOKIE_NAME;
 }
 
@@ -72,6 +75,7 @@ export function hasValidCsrfOrigin(req: Pick<Request, 'method' | 'headers' | 'co
     req.cookies?.[SESSION_COOKIE_NAME]
       || req.cookies?.[CUSTOMER_SESSION_COOKIE_NAME]
       || req.cookies?.[PROVIDER_SESSION_COOKIE_NAME]
+      || req.cookies?.[VENDOR_SESSION_COOKIE_NAME]
   );
   if (SAFE_METHODS.has(req.method.toUpperCase()) || !hasCookieSession) return true;
 
@@ -237,6 +241,7 @@ function isPublicApi(pathname: string, method: string): boolean {
     if (/^\/catalog\/services\/[^/]+\/quote$/.test(pathname)) return true;
     if (/^\/catalog\/services\/[^/]+\/addons$/.test(pathname)) return true;
     if (/^\/availability(\/.+)?$/.test(pathname)) return true;
+    if (/^\/pages(\/[^/]+)?$/.test(pathname)) return true;
     // Approved vendor pricing shown on the storefront, booked directly with
     // that vendor rather than through the marketplace's matching engine.
     if (/^\/vendor-services\/live$/.test(pathname)) return true;
@@ -245,6 +250,9 @@ function isPublicApi(pathname: string, method: string): boolean {
   // Pre-launch landing page joins the waitlist anonymously (reading the list
   // stays admin-only).
   if (method === 'POST' && pathname === '/waitlist') return true;
+
+  // Airwallex server-to-server webhook authenticates via HMAC signature.
+  if (method === 'POST' && pathname === '/payments/webhook') return true;
 
   return false;
 }
@@ -258,7 +266,7 @@ export async function apiAuthGate(req: Request, res: Response, next: NextFunctio
     return res.status(403).json({ error: 'Untrusted or missing request origin.' });
   }
 
-  const pathname = req.path.replace(/\/+$/, '') || '/';
+  const pathname = req.path.toLowerCase().replace(/\/+$/, '') || '/';
   if (isPublicApi(pathname, req.method)) return next();
 
   const session = await getSession(req);

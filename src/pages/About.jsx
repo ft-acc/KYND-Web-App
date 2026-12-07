@@ -1,5 +1,7 @@
 import Seo from '../components/Seo'
 import OptimizedImage from '../components/OptimizedImage'
+import CmsContent from '../components/CmsContent'
+import { useCmsPage } from '../lib/cmsPages'
 
 const peopleImage = (name) =>
   import.meta.env.BASE_URL + 'images/people/' + encodeURIComponent(name)
@@ -34,20 +36,32 @@ const stats = [
 ]
 
 export default function About() {
+  const cms = useCmsPage('about')
   return (
     <div>
       <Seo
-        title="About Kynd"
+        title={cms?.title || 'About Kynd'}
         description="Learn how Kynd connects Singapore households and workplaces with verified field agents for home cleaning, office cleaning, wellness at home, beauty services, and pest control."
         path="/about"
       />
       {/* Hero */}
       <section className="pt-24 sm:pt-28 md:pt-32 pb-10 sm:pb-14 bg-warmlinen">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 grid md:grid-cols-2 gap-8 md:gap-10 items-center">
-          <h1 className="font-heading text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-charcoal leading-[1.06]">
-            Trusted people<br />
-            <span className="text-terracotta">for the moments<br />that matter.</span>
-          </h1>
+          {cms ? (
+            <div>
+              <h1 className="font-heading text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-charcoal leading-[1.06]">
+                {cms.title}
+              </h1>
+              {cms.subtitle && (
+                <p className="mt-4 text-base sm:text-lg text-warmgrey leading-relaxed">{cms.subtitle}</p>
+              )}
+            </div>
+          ) : (
+            <h1 className="font-heading text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-charcoal leading-[1.06]">
+              Trusted people<br />
+              <span className="text-terracotta">for the moments<br />that matter.</span>
+            </h1>
+          )}
           <div className="rounded-3xl overflow-hidden bg-white/60 ring-1 ring-black/5 aspect-[4/3]">
             <OptimizedImage
               src={peopleImage('verified pros.png')}
@@ -59,10 +73,18 @@ export default function About() {
         </div>
       </section>
 
-      {/* Manifesto */}
-      <section className="py-14">
-        <div className="max-w-3xl mx-auto px-6">
-          <h2 className="font-heading text-2xl font-extrabold text-charcoal">Our manifesto</h2>
+      {cms?.body ? (
+        <section className="py-14">
+          <div className="max-w-3xl mx-auto px-6">
+            <CmsContent body={cms.body} />
+          </div>
+        </section>
+      ) : (
+        <>
+          {/* Manifesto */}
+          <section className="py-14">
+            <div className="max-w-3xl mx-auto px-6">
+              <h2 className="font-heading text-2xl font-extrabold text-charcoal">Our manifesto</h2>
           <div className="mt-8 space-y-7">
             {beliefs.map((b) => (
               <div key={b.title}>
@@ -128,6 +150,8 @@ export default function About() {
           </div>
         </div>
       </section>
+        </>
+      )}
     </div>
   )
 }

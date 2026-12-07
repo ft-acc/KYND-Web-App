@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation, useMatch, useNavigate } from 'react-router-d
 import { Home, CalendarDays, MessageSquare, User } from 'lucide-react'
 import Header from '../components/Header'
 import Footer from '../components/Footer'
+import ResumeBookingBar from '../components/ResumeBookingBar'
 import { useAuth } from '../context/AuthContext'
 import { useBookings } from '../context/BookingsContext'
 import { useUnreadMessages } from '../hooks/useUnreadMessages.js'
@@ -62,6 +63,7 @@ export default function MainLayout() {
         <Outlet />
       </main>
       {!isChat && <Footer />}
+      {!isChat && <ResumeBookingBar />}
 
       {/* Mobile-only bottom tab bar (native app feel) */}
       {!isChat && <nav

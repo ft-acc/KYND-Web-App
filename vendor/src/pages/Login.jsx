@@ -3,11 +3,18 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { Lock, Mail, Eye, EyeOff, Loader2, AlertCircle } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
+const safeRedirect = (target, fallback = '/') => {
+  if (typeof target !== 'string') return fallback
+  if (!target.startsWith('/') || target.startsWith('//') || target.startsWith('/\\')) return fallback
+  if (target === '/login' || target === '/signup') return fallback
+  return target
+}
+
 export default function Login() {
   const { login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const redirectTo = location.state?.from || '/'
+  const redirectTo = safeRedirect(location.state?.from, '/')
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -21,7 +28,7 @@ export default function Login() {
     setLoading(true)
     try {
       await login({ email, password })
-      navigate(redirectTo === '/login' ? '/' : redirectTo, { replace: true })
+      navigate(redirectTo, { replace: true })
     } catch (err) {
       setError(err.message || 'Unable to sign in.')
     } finally {
@@ -35,7 +42,7 @@ export default function Login() {
         <div className="bg-white rounded-3xl border border-lightstone shadow-soft p-8 sm:p-10">
           <div className="text-center">
             <p className="font-heading text-4xl font-bold lowercase tracking-tight text-terracotta">kynd</p>
-            <h1 className="mt-3 font-heading text-sm font-semibold uppercase tracking-[0.2em] text-warmgrey">Partner OS</h1>
+            <h1 className="mt-3 font-heading text-sm font-semibold uppercase tracking-[0.2em] text-warmgrey">Partner / Service Provider</h1>
             <h2 className="mt-6 font-heading text-2xl sm:text-3xl font-bold text-charcoal">Welcome back</h2>
             <p className="mt-2 text-warmgrey text-base">Sign in to run your team's jobs, schedule and payouts.</p>
           </div>
@@ -104,7 +111,7 @@ export default function Login() {
           </form>
 
           <p className="mt-8 text-center text-sm text-warmgrey">
-            New partner? Ask your Kynd onboarding contact to set up your Partner OS login.
+            New partner? Ask your Kynd onboarding contact to set up your Partner / Service Provider login.
           </p>
         </div>
       </div>

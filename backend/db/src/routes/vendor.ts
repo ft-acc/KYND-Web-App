@@ -334,53 +334,57 @@ router.get('/home', async (req, res) => {
       });
     }
 
-    const [payoutRows]: any = await pool.query(
-      `SELECT id, net, DATEDIFF(NOW(), period_end) AS days_pending
-         FROM vendor_payouts
-        WHERE vendor_id = ? AND status = 'pending'
-        ORDER BY period_end DESC
-        LIMIT 1`,
-      [vendorId]
-    );
-    if ((payoutRows as any[])[0]) {
-      const p = (payoutRows as any[])[0];
-      alerts.push({
-        rank: 2,
-        type: 'payout_pending',
-        metric: `${p.days_pending} days`,
-        metricLabel: 'pending',
-        title: `Payout of S$${money(p.net).toLocaleString('en-SG')} is pending`,
-        detail: 'Payouts usually land within 3 working days.',
-        action: { label: 'View payout', payoutId: p.id },
-      });
+    if (canSeeMoney) {
+      const [payoutRows]: any = await pool.query(
+        `SELECT id, net, DATEDIFF(NOW(), period_end) AS days_pending
+           FROM vendor_payouts
+          WHERE vendor_id = ? AND status = 'pending'
+          ORDER BY period_end DESC
+          LIMIT 1`,
+        [vendorId]
+      );
+      if ((payoutRows as any[])[0]) {
+        const p = (payoutRows as any[])[0];
+        alerts.push({
+          rank: 2,
+          type: 'payout_pending',
+          metric: `${p.days_pending} days`,
+          metricLabel: 'pending',
+          title: `Payout of S$${money(p.net).toLocaleString('en-SG')} is pending`,
+          detail: 'Payouts usually land within 3 working days.',
+          action: { label: 'View payout', payoutId: p.id },
+        });
+      }
     }
 
-    const [certRows]: any = await pool.query(
-      `SELECT c.id, c.name, c.expires_at, sp.id AS provider_id, sp.name AS provider_name,
-              DATEDIFF(c.expires_at, CURDATE()) AS days_to_expiry,
-              (SELECT COUNT(*) FROM jobs j
-                WHERE j.assignee_provider_id = sp.id AND j.vendor_id = ?
-                  AND j.window_start > c.expires_at AND j.status NOT IN ('cancelled')) AS jobs_after_expiry
-         FROM team_member_certs c
-         JOIN service_providers sp ON sp.id = c.provider_id
-        WHERE sp.vendor_id = ? AND c.expires_at IS NOT NULL
-          AND c.expires_at BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 14 DAY)
-        ORDER BY c.expires_at ASC
-        LIMIT 3`,
-      [vendorId, vendorId]
-    );
-    for (const r of certRows as any[]) {
-      alerts.push({
-        rank: 3,
-        type: 'cert_expiring',
-        metric: `${r.days_to_expiry} days`,
-        metricLabel: 'to expiry',
-        title: `${r.provider_name.split(' ')[0]}'s Kynd training expires`,
-        detail: r.jobs_after_expiry > 0
-          ? `Expires ${new Date(r.expires_at).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' })} · has ${r.jobs_after_expiry} Kynd jobs booked after that date`
-          : `Expires ${new Date(r.expires_at).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' })}`,
-        action: { label: 'Send reminder', providerId: r.provider_id, certId: r.id },
-      });
+    if (canManageVendorTeam(session.role)) {
+      const [certRows]: any = await pool.query(
+        `SELECT c.id, c.name, c.expires_at, sp.id AS provider_id, sp.name AS provider_name,
+                DATEDIFF(c.expires_at, CURDATE()) AS days_to_expiry,
+                (SELECT COUNT(*) FROM jobs j
+                  WHERE j.assignee_provider_id = sp.id AND j.vendor_id = ?
+                    AND j.window_start > c.expires_at AND j.status NOT IN ('cancelled')) AS jobs_after_expiry
+           FROM team_member_certs c
+           JOIN service_providers sp ON sp.id = c.provider_id
+          WHERE sp.vendor_id = ? AND c.expires_at IS NOT NULL
+            AND c.expires_at BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 14 DAY)
+          ORDER BY c.expires_at ASC
+          LIMIT 3`,
+        [vendorId, vendorId]
+      );
+      for (const r of certRows as any[]) {
+        alerts.push({
+          rank: 3,
+          type: 'cert_expiring',
+          metric: `${r.days_to_expiry} days`,
+          metricLabel: 'to expiry',
+          title: `${r.provider_name.split(' ')[0]}'s Kynd training expires`,
+          detail: r.jobs_after_expiry > 0
+            ? `Expires ${new Date(r.expires_at).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' })} · has ${r.jobs_after_expiry} Kynd jobs booked after that date`
+            : `Expires ${new Date(r.expires_at).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' })}`,
+          action: { label: 'Send reminder', providerId: r.provider_id, certId: r.id },
+        });
+      }
     }
 
     // Prefer variety across the four alert types rather than letting a single
@@ -1361,6 +1365,10 @@ router.get('/jobs', async (req, res) => {
     if (!session) return;
     const vendorId = session.vendorId;
 
+    const isField = session.role === 'vendor_field';
+    const canSeeMoney = canSeeVendorMoney(session.role);
+    const jobWhereField = isField ? ' AND j.assignee_provider_id = ?' : '';
+    const jobParams = isField ? [vendorId, session.providerId || -1] : [vendorId];
     const [jobRows]: any = await pool.query(
       `SELECT j.id, j.status, j.source, j.service_label, j.category,
               j.window_start, j.window_end, j.customer_name, j.customer_area,
@@ -1369,29 +1377,33 @@ router.get('/jobs', async (req, res) => {
               sp.id AS assignee_id, sp.name AS assignee_name
          FROM jobs j
          LEFT JOIN service_providers sp ON sp.id = j.assignee_provider_id
-        WHERE j.vendor_id = ? AND j.status != 'cancelled'
+        WHERE j.vendor_id = ? AND j.status != 'cancelled'${jobWhereField}
           AND j.window_start >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
         ORDER BY j.window_start ASC
         LIMIT 300`,
-      [vendorId]
+      jobParams
     );
-    const jobs: any[] = (jobRows as any[]).map((j) => ({
-      id: j.id,
-      status: j.status,
-      source: j.source,
-      serviceLabel: j.service_label,
-      category: j.category,
-      windowStart: j.window_start,
-      windowEnd: j.window_end,
-      customerName: j.customer_name,
-      customerArea: j.customer_area,
-      customerPhone: j.customer_phone,
-      customerAddress: j.customer_address,
-      gross: money(j.gross),
-      net: money(j.net),
-      hasIssue: !!j.issue_type && !j.issue_resolved_at,
-      assignee: j.assignee_id ? { id: j.assignee_id, name: j.assignee_name } : null,
-    }));
+    const jobs: any[] = (jobRows as any[]).map((j) => {
+      const startsSoon = j.window_start && new Date(`${String(j.window_start).replace(' ', 'T')}+08:00`).getTime() - Date.now() < 4 * 3600000;
+      const showPhone = !isField || j.status === 'in_progress' || startsSoon;
+      return {
+        id: j.id,
+        status: j.status,
+        source: j.source,
+        serviceLabel: j.service_label,
+        category: j.category,
+        windowStart: j.window_start,
+        windowEnd: j.window_end,
+        customerName: j.customer_name,
+        customerArea: j.customer_area,
+        customerPhone: showPhone ? j.customer_phone : null,
+        customerAddress: j.customer_address,
+        gross: canSeeMoney ? money(j.gross) : null,
+        net: canSeeMoney ? money(j.net) : null,
+        hasIssue: !!j.issue_type && !j.issue_resolved_at,
+        assignee: j.assignee_id ? { id: j.assignee_id, name: j.assignee_name } : null,
+      };
+    });
 
     // Marketplace bookings: catalog bookings auto-matched (by POST /api/bookings'
     // provider scoring, independent of this vendor) to one of this vendor's own
@@ -1529,6 +1541,9 @@ router.post('/jobs', async (req, res) => {
   try {
     const session = await requireVendorSession(req, res);
     if (!session) return;
+    if (!canManageVendorTeam(session.role)) {
+      return res.status(403).json({ error: 'Only owners and managers can create jobs.' });
+    }
 
     const { customerName, phone, address, serviceLabel, category, date, start, durationHours, price, assigneeId, force } = req.body || {};
     if (!customerName || !serviceLabel || !date || !start) {
@@ -2000,20 +2015,25 @@ router.get(mktPaths(), async (req, res) => {
     );
 
     const canSeeMoney = canSeeVendorMoney(session.role);
+    const isField = session.role === 'vendor_field';
+    const mktStatus = b.status === 'completed' && b.payout_id ? 'paid' : marketplaceVisitStatus(b.status, b.started_at);
+    const mktStartsSoon = b.scheduled_at && new Date(`${String(b.scheduled_at).replace(' ', 'T')}+08:00`).getTime() - Date.now() < 4 * 3600000;
+    const showMktPhone = !isField || mktStatus === 'in_progress' || mktStartsSoon;
+    const mktKey = req.params.occurrenceId ? `mkt-${b.id}-${req.params.occurrenceId}` : `mkt-${b.id}`;
     const job = {
-      id: `mkt-${b.id}${req.params.occurrenceId ? `-${req.params.occurrenceId}` : ''}`,
+      id: mktKey,
       bookingId: b.id,
       occurrenceId: req.params.occurrenceId ? Number(req.params.occurrenceId) : null,
       schedule: b.schedule,
-      status: b.status === 'completed' && b.payout_id ? 'paid' : marketplaceVisitStatus(b.status, b.started_at),
+      status: mktStatus,
       source: 'marketplace',
       serviceLabel,
       category,
       windowStart: b.scheduled_at,
       windowEnd: sgtDateTime(new Date(new Date(`${String(b.scheduled_at).replace(' ', 'T')}+08:00`).getTime() + durationMin * 60000)) || null,
       customerName: b.contact_name,
-      customerPhone: b.contact_phone,
-      customerPhoneMasked: false,
+      customerPhone: showMktPhone ? b.contact_phone : null,
+      customerPhoneMasked: !showMktPhone && !!b.contact_phone,
       customerAddress: b.contact_address,
       customerArea: b.contact_area,
       gross: canSeeMoney && b.vendor_gross != null ? money(b.vendor_gross) : null,
@@ -2032,7 +2052,7 @@ router.get(mktPaths(), async (req, res) => {
       notes: b.notes || '',
       customerNotes: b.customer_notes || null,
       checklist: (checklistRows as any[]).map((c) => ({ id: c.id, label: c.label, done: !!c.done })),
-      photos: (photoRows as any[]).map((p) => ({ id: p.id, url: `/images/${p.filename}`, createdAt: p.created_at })),
+      photos: (photoRows as any[]).map((p) => ({ id: p.id, url: `/api/vendor/jobs/${mktKey}/photos/${p.id}`, createdAt: p.created_at })),
       messages: (messageRows as any[]).map(marketplaceMessage),
       canMessage: ['upcoming', 'completed'].includes(b.booking_status),
     };
@@ -2086,13 +2106,41 @@ router.post(mktPaths('/photos'), uploadJobPhoto, async (req, res) => {
       'INSERT INTO booking_visit_photos (visit_work_id, image_id) VALUES (?, ?)',
       [workId, imageResult.insertId]
     );
-    return res.status(201).json({ photo: { id: photoResult.insertId, url: `/images/${filename}` } });
+    const mktKey = req.params.occurrenceId ? `mkt-${visit.id}-${req.params.occurrenceId}` : `mkt-${visit.id}`;
+    return res.status(201).json({ photo: { id: photoResult.insertId, url: `/api/vendor/jobs/${mktKey}/photos/${photoResult.insertId}` } });
   } catch (error: any) {
     console.error('[POST /api/vendor/jobs/mkt-:bookingId/photos]', error);
     if (error?.code === 'ER_NET_PACKET_TOO_LARGE') {
       return res.status(413).json({ error: 'Photo is too large for the database.' });
     }
     return res.status(500).json({ error: 'Failed to upload photo.' });
+  }
+});
+
+router.get(mktPaths('/photos/:photoId'), async (req, res) => {
+  try {
+    const session = await requireVendorSession(req, res);
+    if (!session) return;
+    const visit = await loadMarketplaceVisit(session, req.params);
+    if (!visit?.visit_work_id) return res.status(404).end();
+
+    const [rows]: any = await pool.query(
+      `SELECT i.mime_type, i.data
+         FROM booking_visit_photos vp
+         JOIN images i ON i.id = vp.image_id
+        WHERE vp.id = ? AND vp.visit_work_id = ?
+        LIMIT 1`,
+      [req.params.photoId, visit.visit_work_id]
+    );
+    const row = (rows as any[])[0];
+    if (!row) return res.status(404).end();
+    res.setHeader('Content-Type', row.mime_type);
+    res.setHeader('Content-Length', String(row.data.length));
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    return res.send(row.data);
+  } catch (error) {
+    console.error('[GET /api/vendor/jobs/mkt-:bookingId/photos/:photoId]', error);
+    return res.status(500).json({ error: 'Failed to load photo.' });
   }
 });
 
@@ -2296,7 +2344,11 @@ router.get('/jobs/:id', async (req, res) => {
         ORDER BY jp.created_at DESC`,
       [j.id]
     );
-    const photos = (photoRows as any[]).map((p) => ({ id: p.id, url: `/images/${p.filename}`, createdAt: p.created_at }));
+    const photos = (photoRows as any[]).map((p) => ({
+      id: p.id,
+      url: `/api/vendor/jobs/${j.id}/photos/${p.id}`,
+      createdAt: p.created_at,
+    }));
 
     const [messageRows]: any = await pool.query(
       'SELECT id, sender_type, body, created_at FROM job_messages WHERE job_id = ? ORDER BY created_at ASC',
@@ -2470,13 +2522,40 @@ router.post('/jobs/:id/photos', uploadJobPhoto, async (req, res) => {
       [req.params.id, imageResult.insertId]
     );
 
-    return res.status(201).json({ photo: { id: photoResult.insertId, url: `/images/${filename}` } });
+    return res.status(201).json({ photo: { id: photoResult.insertId, url: `/api/vendor/jobs/${req.params.id}/photos/${photoResult.insertId}` } });
   } catch (error: any) {
     console.error('[POST /api/vendor/jobs/:id/photos]', error);
     if (error?.code === 'ER_NET_PACKET_TOO_LARGE') {
       return res.status(413).json({ error: 'Photo is too large for the database.' });
     }
     return res.status(500).json({ error: 'Failed to upload photo.' });
+  }
+});
+
+router.get('/jobs/:id/photos/:photoId', async (req, res) => {
+  try {
+    const session = await requireVendorSession(req, res);
+    if (!session) return;
+    const job = await loadOwnedJob(session, req.params.id);
+    if (!job) return res.status(404).end();
+
+    const [rows]: any = await pool.query(
+      `SELECT i.mime_type, i.data
+         FROM job_photos jp
+         JOIN images i ON i.id = jp.image_id
+        WHERE jp.id = ? AND jp.job_id = ?
+        LIMIT 1`,
+      [req.params.photoId, req.params.id]
+    );
+    const row = (rows as any[])[0];
+    if (!row) return res.status(404).end();
+    res.setHeader('Content-Type', row.mime_type);
+    res.setHeader('Content-Length', String(row.data.length));
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    return res.send(row.data);
+  } catch (error) {
+    console.error('[GET /api/vendor/jobs/:id/photos/:photoId]', error);
+    return res.status(500).json({ error: 'Failed to load photo.' });
   }
 });
 
@@ -2690,6 +2769,12 @@ router.get('/team', async (req, res) => {
     const session = await requireVendorSession(req, res);
     if (!session) return;
     const vendorId = session.vendorId;
+    const isField = session.role === 'vendor_field';
+    const canSeeMoney = canSeeVendorMoney(session.role);
+    const fieldFilter = isField ? ' AND sp.id = ?' : '';
+    const teamParams = isField
+      ? [vendorId, vendorId, vendorId, session.providerId || -1]
+      : [vendorId, vendorId, vendorId];
 
     const [rows]: any = await pool.query(
       `SELECT sp.id, sp.name, sp.email, sp.mobile, sp.services, sp.city, sp.status,
@@ -2724,9 +2809,9 @@ router.get('/team', async (req, res) => {
                 AND DATE(b2.scheduled_at) = CURDATE()
            ) m GROUP BY provider_id
          ) mkt ON mkt.provider_id = sp.id
-        WHERE sp.vendor_id = ?
+        WHERE sp.vendor_id = ?${fieldFilter}
         ORDER BY sp.name`,
-      [vendorId, vendorId, vendorId]
+      teamParams
     );
 
     const leaveByProvider = await teamLeaveMap(vendorId, (rows as any[]).map((r) => r.id));
@@ -2743,8 +2828,8 @@ router.get('/team', async (req, res) => {
         services: parseServices(r.services),
         city: r.city,
         status: r.status,
-        payMode: r.pay_mode,
-        payRate: money(r.pay_rate),
+        payMode: canSeeMoney ? r.pay_mode : null,
+        payRate: canSeeMoney ? money(r.pay_rate) : null,
         rating: Number(r.rating) || 0,
         totalJobs: Number(r.total_jobs) || 0,
         avatar: r.avatar,
@@ -2940,9 +3025,27 @@ router.get('/team/availability', async (req, res) => {
     const startMs = new Date(`${windowStart.replace(' ', 'T')}+08:00`).getTime();
     const windowEnd = sgtDateTime(new Date(startMs + durationMin * 60000));
     const day = windowStart.slice(0, 10);
-    const skillRequested = !!(req.query.bookingId || req.query.serviceLabel || req.query.category);
+    let verifiedBookingId: number | null = null;
+    if (req.query.bookingId) {
+      const candidateBookingId = Number(req.query.bookingId);
+      if (Number.isInteger(candidateBookingId) && candidateBookingId > 0) {
+        const [ownedBookingRows]: any = await pool.query(
+          `SELECT b.id
+             FROM bookings b
+             LEFT JOIN service_providers sp ON sp.id = b.provider_id
+            WHERE b.id = ?
+              AND (b.vendor_id = ? OR sp.vendor_id = ?
+                   OR EXISTS (SELECT 1 FROM jobs j WHERE j.booking_id = b.id AND j.vendor_id = ?)
+                   OR EXISTS (SELECT 1 FROM booking_occurrences o JOIN service_providers osp ON osp.id = o.provider_id WHERE o.booking_id = b.id AND osp.vendor_id = ?))
+            LIMIT 1`,
+          [candidateBookingId, session.vendorId, session.vendorId, session.vendorId, session.vendorId]
+        );
+        if ((ownedBookingRows as any[])[0]) verifiedBookingId = candidateBookingId;
+      }
+    }
+    const skillRequested = !!(verifiedBookingId || req.query.serviceLabel || req.query.category);
     const skillRequirements = await skillRequirementsForJob({
-      booking_id: req.query.bookingId,
+      booking_id: verifiedBookingId,
       service_label: req.query.serviceLabel,
       category: req.query.category,
       source: skillRequested ? 'kynd' : 'own',
@@ -3027,6 +3130,9 @@ router.get('/team/:id', async (req, res) => {
     const vendorId = session.vendorId;
     const memberId = Number(req.params.id);
     if (!Number.isInteger(memberId)) return res.status(404).json({ error: 'Team member not found.' });
+    if (session.role === 'vendor_field' && memberId !== session.providerId) {
+      return res.status(403).json({ error: 'You can only view your own profile.' });
+    }
 
     const [rows]: any = await pool.query(
       `SELECT id, name, email, mobile, services, city, status, rating, avatar,
@@ -3201,8 +3307,8 @@ router.get('/team/:id', async (req, res) => {
         isTeamLead: !!row.is_team_lead,
         avatar: row.avatar,
         joined: row.joined,
-        payMode: row.pay_mode,
-        payRate: money(row.pay_rate),
+        payMode: canSeeVendorMoney(session.role) ? row.pay_mode : null,
+        payRate: canSeeVendorMoney(session.role) ? money(row.pay_rate) : null,
       },
       stats: {
         jobsDone: (Number(jobStats.jobs_done) || 0) + (Number(mktDone?.cnt) || 0),

@@ -76,3 +76,15 @@ test('authentication routes have separate limits and reset at the next window', 
   now += 15 * 60 * 1000;
   assert.equal((await invoke(instanceB, makeRequest('POST', '/auth/login'))).passed, true);
 });
+
+test('case variations and multiple trailing slashes cannot bypass rate limits', async () => {
+  const store = sharedStore();
+  const policies = API_RATE_LIMIT_POLICIES.filter(({ name }) => name === 'login');
+  const middleware = createSharedRateLimit(store, policies, () => 1_800_000_000_000);
+
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const variant = attempt % 3 === 0 ? '/auth/LOGIN' : attempt % 3 === 1 ? '/auth/login//' : '/Auth/Login/';
+    assert.equal((await invoke(middleware, makeRequest('POST', variant))).passed, true);
+  }
+  assert.equal((await invoke(middleware, makeRequest('POST', '/auth/LOGIN///'))).statusCode, 429);
+});

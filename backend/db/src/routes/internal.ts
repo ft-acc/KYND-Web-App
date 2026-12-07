@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import pool from '../lib/mysql';
 import {
   findDueOccurrences, markNotified, topUpOccurrences, reconcileMissingOccurrences,
@@ -14,12 +14,14 @@ const router = Router();
 // Machine-to-machine endpoints. There is no session here — a cron job calls
 // them — so they are gated on a shared secret instead. Without the secret
 // configured the routes stay closed rather than open.
-function isAuthorizedCaller(header: string | undefined): boolean {
+export function isAuthorizedCaller(header: string | undefined): boolean {
   const expected = process.env.INTERNAL_API_TOKEN;
   if (!expected || expected.length < 16) return false;
   const provided = header?.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
-  if (provided.length !== expected.length) return false;
-  return timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
+  if (!provided) return false;
+  const providedDigest = createHash('sha256').update(provided, 'utf8').digest();
+  const expectedDigest = createHash('sha256').update(expected, 'utf8').digest();
+  return timingSafeEqual(providedDigest, expectedDigest);
 }
 
 function serviceNameOf(items: unknown): string {

@@ -18,6 +18,7 @@ ios
 **/*.tsbuildinfo
 
 # Database exports/backups may contain customer PII, password hashes, and tokens.
+mysql-data/
 /urban_service*.sql
 **/[Bb]ackup*/
 **/[Dd]ump*/

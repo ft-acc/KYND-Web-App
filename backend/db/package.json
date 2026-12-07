@@ -7,6 +7,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/bootstrap.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test scripts/test-admin-bootstrap.mjs scripts/test-appendix-regressions.mjs scripts/test-auth-revocation.mjs scripts/test-booking-helpers.mjs scripts/test-client-categories-concurrency.mjs scripts/test-input-validation.mjs scripts/test-launch-blockers.mjs scripts/test-payment-verification.mjs scripts/test-public-catalog-dtos.mjs scripts/test-rate-limit.mjs scripts/test-recurring-pricing.mjs scripts/test-referrals.mjs scripts/test-security-hardening.mjs scripts/test-session-cookie-selection.mjs",
     "migrate": "node scripts/migrate.mjs"
   },
   "dependencies": {

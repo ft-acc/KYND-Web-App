@@ -27,7 +27,7 @@ services:
       # internet on a VPS. Use an SSH tunnel for remote access.
       - "127.0.0.1:${MYSQL_HOST_PORT:-3307}:3306"
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${MYSQL_ROOT_PASSWORD}"]
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u root"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -61,6 +61,7 @@ services:
       AIRWALLEX_ENV: ${AIRWALLEX_ENV:-prod}
       AIRWALLEX_CLIENT_ID: ${AIRWALLEX_CLIENT_ID:-}
       AIRWALLEX_API_KEY: ${AIRWALLEX_API_KEY:-}
+      AIRWALLEX_WEBHOOK_SECRET: ${AIRWALLEX_WEBHOOK_SECRET:-}
       PAYMENT_CURRENCY: ${PAYMENT_CURRENCY:-SGD}
     volumes:
       # Runtime-edited JSON must outlive the container.
@@ -88,7 +89,8 @@ services:
     depends_on:
       - backend
     ports:
-      - "${WEB_HOST_PORT:-8080}:80"
+      # Loopback-only by default behind a TLS reverse proxy; set WEB_HOST_BIND=0.0.0.0 if exposed directly.
+      - "${WEB_HOST_BIND:-127.0.0.1}:${WEB_HOST_PORT:-8080}:80"
 
 volumes:
   mysql-data:

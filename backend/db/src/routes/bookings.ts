@@ -29,6 +29,10 @@ import {
 } from '../lib/paymentVerification';
 import { loadCheckoutSnapshot } from '../lib/paymentCheckouts';
 import {
+  sendBookingConfirmationEmail,
+  sendRescheduleConfirmationEmail,
+} from '../lib/email';
+import {
   isSupportedBookingPayment, newBookingReference, normalizeBookingContact, parseIsoDateTime,
 } from '../lib/bookingInput';
 // Offer inbox deferred until the multi-vendor stage.
@@ -182,6 +186,11 @@ router.post('/', requireCustomerSession, async (req, res) => {
     }
     if (!isSupportedBookingPayment(payment)) {
       return res.status(400).json({ error: 'Unsupported payment method.' });
+    }
+    if (schedule === 'recurring' && payment === 'cod') {
+      return res.status(400).json({
+        error: 'Recurring bookings require upfront card payment. Cash after service is available for one-time bookings only.',
+      });
     }
 
     // Validate Singapore address: full name, phone, street, city, area and a 6-digit
@@ -438,6 +447,21 @@ router.post('/', requireCustomerSession, async (req, res) => {
     }
     */
 
+    // Fire-and-forget booking confirmation email to the customer.
+    if (session.email) {
+      sendBookingConfirmationEmail({
+        to: session.email,
+        name: normalizedContact.name,
+        bookingId,
+        items: pricedItems,
+        total,
+        schedule,
+        scheduledAt: schedule === 'instant' ? null : sgtDateTime(firstVisit),
+        cadence: plan?.cadence || cadence || null,
+        payment,
+      }).catch((err) => console.error('[POST /api/bookings] confirmation email failed:', err));
+    }
+
     return res.status(201).json({
       success: true,
       bookingId,
@@ -579,7 +603,7 @@ router.patch('/:id', requireCustomerOrAdminSession, async (req, res) => {
         // cannot claim this provider between the availability check and save.
         const [roster]: any = await db.query(
           `SELECT sp.id, sp.vendor_id, sp.name, sp.status, sp.city, sp.working_hours,
-                  sp.total_jobs, sp.rating
+                  sp.services, sp.total_jobs, sp.rating
              FROM service_providers sp
              LEFT JOIN vendors v ON v.id = sp.vendor_id
             WHERE LOWER(sp.city) = LOWER(?) AND sp.status = 'active'
@@ -590,6 +614,7 @@ router.patch('/:id', requireCustomerOrAdminSession, async (req, res) => {
         );
         const [lockedRows]: any = await db.query(
           `SELECT id, user_id, schedule, status, provider_id, vendor_id, vendor_job_id,
+                  DATE_FORMAT(scheduled_at, '%Y-%m-%d %H:%i:%s') AS prev_scheduled_at,
                   items, contact_city, history
              FROM bookings WHERE id = ? FOR UPDATE`,
           [req.params.id]
@@ -625,42 +650,119 @@ router.patch('/:id', requireCustomerOrAdminSession, async (req, res) => {
           await db.rollback();
           return res.status(400).json({ error: 'Invalid booking time.' });
         }
+        let nextProviderId: number | null = booking.provider_id ? Number(booking.provider_id) : null;
+        let reassigned = false;
+        let reassignNeeded = false;
+        let replacementName: string | null = null;
         if (booking.provider_id) {
-          const provider = roster.find((p: any) => Number(p.id) === Number(booking.provider_id));
-          if (!provider) {
-            await db.rollback();
-            return res.status(409).json({ error: 'The assigned provider is no longer available. Contact support to reassign this booking.' });
-          }
-          const conflicts = await loadProviderSchedule(
-            [Number(provider.id)], [newSgt.slice(0, 10)], db, -1, Number(booking.id)
-          );
           const items = typeof booking.items === 'string' ? JSON.parse(booking.items) : booking.items;
-          if (!isFreeAt(
-            provider, providerWorkingHours(provider), newDate, bookingDurationMinutes(items), conflicts
-          )) {
-            await db.rollback();
-            return res.status(409).json({ error: 'The assigned provider is not available at that time. Choose another time.' });
+          const durationMin = bookingDurationMinutes(items);
+          const currentProvider = roster.find((p: any) => Number(p.id) === Number(booking.provider_id));
+          let currentFree = false;
+          if (currentProvider) {
+            const conflicts = await loadProviderSchedule(
+              [Number(currentProvider.id)], [newSgt.slice(0, 10)], db, -1, Number(booking.id)
+            );
+            currentFree = isFreeAt(
+              currentProvider, providerWorkingHours(currentProvider), newDate, durationMin, conflicts
+            );
+          }
+
+          if (!currentFree) {
+            // Original Field Agent isn't available at the new time — check if another
+            // qualified active Field Agent in the same city can take the slot instead
+            // of blocking the customer from rescheduling.
+            const coreItems = (Array.isArray(items) ? items : []).filter(
+              (it: any) => !it?.addonId && !it?.addonServiceId
+            );
+            const serviceTags = await Promise.all(
+              coreItems.map((it: any) => skillTagsForService(it.name))
+            );
+            const candidates = roster
+              .filter((p: any) => Number(p.id) !== Number(booking.provider_id))
+              .filter((p: any) => {
+                let skills: string[] = [];
+                try {
+                  skills = typeof p.services === 'string' ? JSON.parse(p.services) : (p.services || []);
+                } catch { skills = []; }
+                const lowered = new Set(skills.map((s) => String(s).trim().toLowerCase()));
+                return serviceTags.every((tags) => tags.some((t) => lowered.has(t.toLowerCase())));
+              })
+              .sort((a: any, b: any) =>
+                Number(a.total_jobs || 0) - Number(b.total_jobs || 0)
+                || Number(b.rating || 0) - Number(a.rating || 0)
+                || Number(a.id) - Number(b.id)
+              );
+
+            let replacement: any = null;
+            if (candidates.length > 0) {
+              const candConflicts = await loadProviderSchedule(
+                candidates.map((c: any) => Number(c.id)),
+                [newSgt.slice(0, 10)],
+                db,
+                -1,
+                Number(booking.id)
+              );
+              replacement = candidates.find((c: any) =>
+                isFreeAt(c, providerWorkingHours(c), newDate, durationMin, candConflicts)
+              ) || null;
+            }
+
+            if (replacement) {
+              nextProviderId = Number(replacement.id);
+              reassigned = true;
+              replacementName = replacement.name;
+            } else {
+              nextProviderId = null;
+              reassignNeeded = true;
+            }
           }
         }
 
+        const fromLabel = booking.prev_scheduled_at ? `from ${booking.prev_scheduled_at} ` : '';
+        const coverNote = reassigned && replacementName
+          ? ` (reassigned to ${replacementName})`
+          : reassignNeeded
+            ? ' (awaiting replacement Field Agent)'
+            : '';
         const entry = JSON.stringify({
           at: sgtDateTime(new Date()),
           type: 'rescheduled',
-          note: `Rescheduled to ${newSgt}`,
+          note: `Rescheduled ${fromLabel}to ${newSgt}${coverNote}`,
         });
+        const providerChanged = Number(nextProviderId || 0) !== Number(booking.provider_id || 0);
         const [updated]: any = await db.query(
           `UPDATE bookings
               SET scheduled_at = ?, schedule = 'scheduled',
+                  provider_id = ?,
+                  notified_at = CASE WHEN ? THEN NULL ELSE notified_at END,
+                  missed_notified_at = NULL,
                   history = JSON_ARRAY_APPEND(COALESCE(history, JSON_ARRAY()), '$', JSON_EXTRACT(?, '$'))
             WHERE id = ? AND status = 'upcoming'`,
-          [newSgt, entry, req.params.id]
+          [newSgt, nextProviderId, providerChanged ? 1 : 0, entry, req.params.id]
         );
         if (!updated.affectedRows) {
           await db.rollback();
           return res.status(409).json({ error: 'The booking changed. Refresh and try again.' });
         }
         await db.commit();
-        return res.status(200).json({ success: true, scheduledAt: newSgt });
+        if (session.email) {
+          sendRescheduleConfirmationEmail({
+            to: session.email,
+            name: session.name || 'there',
+            bookingId: String(req.params.id),
+            newScheduledAt: newSgt,
+            reassigned,
+            reassignNeeded,
+          }).catch((err) => console.error('[PATCH /api/bookings/:id] reschedule email failed:', err));
+        }
+        return res.status(200).json({
+          success: true,
+          scheduledAt: newSgt,
+          providerId: nextProviderId,
+          reassigned,
+          reassignNeeded,
+        });
       } catch (error) {
         if (db) await db.rollback();
         throw error;
@@ -859,7 +961,7 @@ router.patch('/:id/occurrences/:occId', requireCustomerOrAdminSession, async (re
       // Match the assignment lock order. New bookings and reschedules now
       // serialize on the provider roster before checking recurring visits.
       const [roster]: any = await db.query(
-        `SELECT sp.id, sp.name, sp.status, sp.city, sp.working_hours,
+        `SELECT sp.id, sp.name, sp.status, sp.city, sp.working_hours, sp.services,
                 sp.vendor_id, sp.total_jobs, sp.rating
            FROM service_providers sp
            LEFT JOIN vendors v ON v.id = sp.vendor_id
@@ -929,26 +1031,68 @@ router.patch('/:id/occurrences/:occId', requireCustomerOrAdminSession, async (re
       }
 
       let providerId: number | null = lockedOccurrence.provider_id;
+      let reassigned = false;
       if (providerId) {
         const provider = roster.find((p: any) => Number(p.id) === Number(providerId));
+        const itemList = typeof lockedBooking.items === 'string'
+          ? JSON.parse(lockedBooking.items)
+          : lockedBooking.items;
+        const durationMin = bookingDurationMinutes(itemList);
+        let currentFree = false;
         if (provider) {
-          const itemList = typeof lockedBooking.items === 'string'
-            ? JSON.parse(lockedBooking.items)
-            : lockedBooking.items;
           const conflicts = await loadProviderSchedule(
             [Number(providerId)], [newSgt.slice(0, 10)], db, occId
           );
-          if (!isFreeAt(
+          currentFree = isFreeAt(
             provider,
             providerWorkingHours(provider),
             newDate,
-            bookingDurationMinutes(itemList),
+            durationMin,
             conflicts
-          )) {
+          );
+        }
+        if (!currentFree) {
+          const coreItems = (Array.isArray(itemList) ? itemList : []).filter(
+            (it: any) => !it?.addonId && !it?.addonServiceId
+          );
+          const serviceTags = await Promise.all(
+            coreItems.map((it: any) => skillTagsForService(it.name))
+          );
+          const candidates = roster
+            .filter((p: any) => Number(p.id) !== Number(lockedOccurrence.provider_id))
+            .filter((p: any) => {
+              let skills: string[] = [];
+              try {
+                skills = typeof p.services === 'string' ? JSON.parse(p.services) : (p.services || []);
+              } catch { skills = []; }
+              const lowered = new Set(skills.map((s) => String(s).trim().toLowerCase()));
+              return serviceTags.every((tags) => tags.some((t) => lowered.has(t.toLowerCase())));
+            })
+            .sort((a: any, b: any) =>
+              Number(a.total_jobs || 0) - Number(b.total_jobs || 0)
+              || Number(b.rating || 0) - Number(a.rating || 0)
+              || Number(a.id) - Number(b.id)
+            );
+
+          let replacement: any = null;
+          if (candidates.length > 0) {
+            const candConflicts = await loadProviderSchedule(
+              candidates.map((c: any) => Number(c.id)),
+              [newSgt.slice(0, 10)],
+              db,
+              occId
+            );
+            replacement = candidates.find((c: any) =>
+              isFreeAt(c, providerWorkingHours(c), newDate, durationMin, candConflicts)
+            ) || null;
+          }
+
+          if (replacement) {
+            providerId = Number(replacement.id);
+            reassigned = true;
+          } else {
             providerId = null;
           }
-        } else {
-          providerId = null;
         }
       }
 
@@ -979,6 +1123,7 @@ router.patch('/:id/occurrences/:occId', requireCustomerOrAdminSession, async (re
         success: true,
         scheduledAt: newSgt,
         providerId,
+        reassigned,
         reassignNeeded: !!(lockedOccurrence.provider_id && !providerId),
       });
     } catch (error) {

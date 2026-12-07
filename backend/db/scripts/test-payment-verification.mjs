@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -12,6 +13,7 @@ const {
   PaymentVerificationError,
 } = require('../dist/lib/paymentVerification');
 const { reconcileStalePaymentCheckouts } = require('../dist/lib/paymentCheckouts');
+const { verifyWebhookSignature } = require('../dist/lib/airwallex');
 
 const options = {
   userId: 42,
@@ -152,4 +154,18 @@ test('checkout reconciliation prunes only confirmed terminal-unpaid snapshots', 
   } finally {
     console.error = originalError;
   }
+});
+
+test('Airwallex webhook signature verification accepts valid HMAC and rejects tampered or stale payloads', () => {
+  const secret = 'whsec_test_secret_123456';
+  const nowMs = 1_750_000_000_000;
+  const ts = String(nowMs);
+  const body = JSON.stringify({ name: 'payment_intent.succeeded', data: { object: { id: 'pi_123' } } });
+  const sig = createHmac('sha256', secret).update(`${ts}${body}`, 'utf8').digest('hex');
+
+  assert.deepEqual(verifyWebhookSignature(body, ts, sig, secret, nowMs), { ok: true });
+  assert.deepEqual(verifyWebhookSignature(`${body} `, ts, sig, secret, nowMs), { ok: false, reason: 'invalid_signature' });
+  assert.deepEqual(verifyWebhookSignature(body, String(nowMs - 10 * 60 * 1000), sig, secret, nowMs), { ok: false, reason: 'timestamp_out_of_range' });
+  assert.deepEqual(verifyWebhookSignature(body, ts, sig, '', nowMs), { ok: false, reason: 'missing_secret' });
+  assert.deepEqual(verifyWebhookSignature(body, undefined, sig, secret, nowMs), { ok: false, reason: 'missing_headers' });
 });

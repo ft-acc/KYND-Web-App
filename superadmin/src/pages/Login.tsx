@@ -32,7 +32,7 @@ export default function LoginPage() {
           {/* Logo */}
           <div className="text-center mb-6">
             <h1 className="font-heading text-4xl font-bold lowercase tracking-tight text-terracotta">kynd</h1>
-            <h2 className="mt-4 font-heading text-2xl font-bold text-charcoal">Admin Login</h2>
+            <h2 className="mt-4 font-heading text-2xl font-bold text-charcoal">Superadmin Login</h2>
             <p className="text-warmgrey text-center mt-1.5">
               Enter your credentials to access the dashboard
             </p>

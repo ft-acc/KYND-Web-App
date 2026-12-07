@@ -22,14 +22,21 @@ const statusStyles: Record<string, string> = {
 };
 
 const roleColors: Record<string, string> = {
+  super_admin: "text-terracotta bg-accent-100",
+  admin: "text-terracotta bg-accent-50",
+  user: "text-warmgrey bg-accent-50",
   Admin: "text-terracotta bg-accent-50",
-  Editor: "text-terracotta bg-accent-100",
-  Viewer: "text-warmgrey bg-accent-50",
+};
+
+const roleLabels: Record<string, string> = {
+  super_admin: "Superadmin",
+  admin: "Admin",
+  user: "Customer",
 };
 
 const avatarColors = ["bg-terracotta", "bg-sage", "bg-terracotta", "bg-dustyrose", "bg-sage"];
 
-const defaultForm = { name: "", email: "", role: "Viewer", status: "Active" };
+const defaultForm = { name: "", email: "", role: "user", status: "Active" };
 
 export default function UsersPage() {
   const [users, setUsers] = useState<User[]>(initialUsers);
@@ -156,8 +163,8 @@ export default function UsersPage() {
                     </div>
                   </td>
                   <td className="px-5 py-3">
-                    <span className={clsx("px-2.5 py-0.5 rounded-full text-xs font-medium", roleColors[user.role])}>
-                      {user.role}
+                    <span className={clsx("px-2.5 py-0.5 rounded-full text-xs font-medium", roleColors[user.role] ?? "text-warmgrey bg-accent-50")}>
+                      {roleLabels[user.role] ?? user.role}
                     </span>
                   </td>
                   <td className="px-5 py-3">
@@ -223,9 +230,9 @@ export default function UsersPage() {
                     onChange={(e) => setForm({ ...form, role: e.target.value })}
                     className="w-full px-3 py-2 text-sm border border-lightstone rounded-lg focus:outline-none focus:ring-2 focus:ring-terracotta"
                   >
-                    <option>Admin</option>
-                    <option>Editor</option>
-                    <option>Viewer</option>
+                    <option value="super_admin">Superadmin</option>
+                    <option value="admin">Admin</option>
+                    <option value="user">Customer</option>
                   </select>
                 </div>
                 <div>

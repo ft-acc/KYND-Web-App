@@ -1,4 +1,4 @@
-import { randomUUID } from 'crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
 
 /**
  * Thin server-side wrapper around the Airwallex Payments API.
@@ -206,3 +206,45 @@ export async function cancelPaymentIntent(
 
 export const airwallexEnv = AIRWALLEX_ENV;
 export const paymentCurrency = process.env.PAYMENT_CURRENCY || 'SGD';
+
+const MAX_WEBHOOK_AGE_MS = 5 * 60 * 1000;
+
+/**
+ * Verifies an Airwallex webhook signature.
+ * Airwallex computes HMAC-SHA256(secret, `${x-timestamp}${rawBody}`) as hex.
+ */
+export function verifyWebhookSignature(
+  rawBody: string,
+  timestamp: string | undefined,
+  signature: string | undefined,
+  secret: string | undefined = process.env.AIRWALLEX_WEBHOOK_SECRET,
+  nowMs: number = Date.now(),
+): { ok: boolean; reason?: string } {
+  if (!secret || secret.trim().length < 8) {
+    return { ok: false, reason: 'missing_secret' };
+  }
+  if (!timestamp || !signature) {
+    return { ok: false, reason: 'missing_headers' };
+  }
+  const tsNum = Number(timestamp);
+  if (!Number.isFinite(tsNum)) {
+    return { ok: false, reason: 'invalid_timestamp' };
+  }
+  // Airwallex x-timestamp is epoch milliseconds (support seconds defensively).
+  const tsMs = tsNum < 1e12 ? tsNum * 1000 : tsNum;
+  if (Math.abs(nowMs - tsMs) > MAX_WEBHOOK_AGE_MS) {
+    return { ok: false, reason: 'timestamp_out_of_range' };
+  }
+  const expected = createHmac('sha256', secret)
+    .update(`${timestamp}${rawBody}`, 'utf8')
+    .digest('hex');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  const actualBuf = Buffer.from(signature.trim().toLowerCase(), 'utf8');
+  if (expectedBuf.length !== actualBuf.length) {
+    return { ok: false, reason: 'invalid_signature' };
+  }
+  if (!timingSafeEqual(expectedBuf, actualBuf)) {
+    return { ok: false, reason: 'invalid_signature' };
+  }
+  return { ok: true };
+}

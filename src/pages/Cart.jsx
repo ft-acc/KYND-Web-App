@@ -48,7 +48,8 @@ function CartItemImage({ name, img }) {
 export default function Cart() {
   const { items, subtotal, setQty, removeItem } = useCart()
   const { fetchServices } = useServices()
-  const [schedule, setSchedule] = useState('instant')
+  const [schedule, setSchedule] = useState(null)
+  const [scheduleError, setScheduleError] = useState('')
   const [scheduledAt, setScheduledAt] = useState('')
   const [recurrence, setRecurrence] = useState({ type: 'preset', value: 'weekly' })
   const [customTimes, setCustomTimes] = useState(3)
@@ -74,6 +75,15 @@ export default function Cart() {
 
   const proceed = () => {
     if (items.length === 0) return
+    if (!schedule) {
+      setScheduleError('Please choose when you would like us to come.')
+      return
+    }
+    if (schedule === 'scheduled' && !scheduledAt) {
+      setScheduleError('Please pick a date and time for your scheduled booking.')
+      return
+    }
+    setScheduleError('')
     navigate('/checkout', { state: { schedule, scheduledAt, cadence, recurrence } })
   }
 
@@ -141,10 +151,13 @@ export default function Cart() {
 
             <h2 className="font-heading mt-8 text-lg font-bold text-charcoal">When should we come?</h2>
             <div className="mt-4 grid sm:grid-cols-3 gap-3">
-              <ScheduleOption value="instant" current={schedule} onChange={setSchedule} icon={Zap} title="Instant" sub="Pro arrives in ~15 min" />
-              <ScheduleOption value="scheduled" current={schedule} onChange={setSchedule} icon={Calendar} title="Scheduled" sub="Pick a date & time" />
-              <ScheduleOption value="recurring" current={schedule} onChange={setSchedule} icon={Repeat} title="Recurring" sub="Daily / weekly cadence" />
+              <ScheduleOption value="instant" current={schedule} onChange={(v) => { setSchedule(v); setScheduleError('') }} icon={Zap} title="ASAP" sub="Field agent arrives ASAP" />
+              <ScheduleOption value="scheduled" current={schedule} onChange={(v) => { setSchedule(v); setScheduleError('') }} icon={Calendar} title="Scheduled" sub="Pick a date & time" />
+              <ScheduleOption value="recurring" current={schedule} onChange={(v) => { setSchedule(v); setScheduleError('') }} icon={Repeat} title="Recurring" sub="Daily / weekly cadence" />
             </div>
+            {scheduleError && (
+              <p className="mt-2 text-xs font-medium text-red-600">{scheduleError}</p>
+            )}
 
             {schedule === 'scheduled' && (
               <div className="mt-4 rounded-2xl bg-white ring-1 ring-lightstone p-4">

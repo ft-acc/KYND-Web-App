@@ -14,6 +14,7 @@ import CityServices from './pages/CityServices'
 import ServiceSubcategories from './pages/ServiceSubcategories'
 import Settings from './pages/Settings'
 import Users from './pages/Users'
+import PagesCms from './pages/PagesCms'
 
 export default function App() {
   return (
@@ -37,6 +38,7 @@ export default function App() {
         <Route path="/vendor-payouts" element={<Navigate to="/vendors?tab=payouts" replace />} />
         <Route path="/analytics" element={<Analytics />} />
         <Route path="/city-services" element={<CityServices />} />
+        <Route path="/pages" element={<PagesCms />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/users" element={<Users />} />
       </Route>

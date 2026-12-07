@@ -210,7 +210,7 @@ export default function CustomersPage() {
         {/* Summary cards */}
         <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
           {[
-            { label: "Total Clients", value: customers.length.toLocaleString(),        icon: Users,         color: "bg-terracotta"  },
+            { label: "Total Customers", value: customers.length.toLocaleString(),        icon: Users,         color: "bg-terracotta"  },
             { label: "Active",          value: activeCount.toLocaleString(),              icon: Users,         color: "bg-sage" },
             { label: "Total Orders",    value: totalOrders.toLocaleString(),              icon: ShoppingCart,  color: "bg-terracotta"  },
             { label: "Total Revenue",   value: `S$${totalSpend.toLocaleString()}`,         icon: DollarSign,   color: "bg-terracotta"  },
@@ -291,7 +291,7 @@ export default function CustomersPage() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-lightstone">
-                    {["Client", "Mobile", "City", "Orders", "Total Spend", "Status", "Joined", ""].map(h => (
+                    {["Customer", "Mobile", "City", "Orders", "Total Spend", "Status", "Joined", ""].map(h => (
                       <th key={h} className="px-4 py-3 text-left text-[11px] font-semibold text-warmgrey uppercase tracking-wide whitespace-nowrap">{h}</th>
                     ))}
                   </tr>

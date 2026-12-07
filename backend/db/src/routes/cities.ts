@@ -12,7 +12,7 @@ router.get('/', async (_req, res) => {
     // Fetch areas from city_areas table for each city, falling back to pinCode JSON
     const citiesWithAreas = await Promise.all(
       cities.map(async (city: any) => {
-        const areas = await getCityAreas(city.id);
+        const areas = (await getCityAreas(city.id)).filter((a: any) => a.status === 'active');
         const areaNames = areas.map((a: any) => a.areaName);
 
         let fallbackCount = 0;
@@ -76,17 +76,21 @@ router.get('/by-name/:name', async (req, res) => {
 
     const city = rows[0];
 
-    // Parse pinCode to get areas
-    let areas: string[] = [];
-    try {
-      const parsed = JSON.parse(city.pinCode);
-      if (Array.isArray(parsed)) {
-        areas = parsed.map((a: any) => a.areaName);
-      } else {
+    // Prefer active areas from city_areas table, falling back to legacy pinCode JSON
+    const dbAreas = (await getCityAreas(city.id.toString())).filter((a: any) => a.status === 'active');
+    let areas: string[] = dbAreas.map((a: any) => a.areaName);
+
+    if (areas.length === 0 && city.pinCode) {
+      try {
+        const parsed = JSON.parse(city.pinCode);
+        if (Array.isArray(parsed)) {
+          areas = parsed.map((a: any) => a.areaName);
+        } else {
+          areas = [city.pinCode];
+        }
+      } catch {
         areas = [city.pinCode];
       }
-    } catch {
-      areas = [city.pinCode];
     }
 
     return res.status(200).json({

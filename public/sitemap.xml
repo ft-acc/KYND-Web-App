@@ -16,6 +16,11 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://kyndpro.com/about</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://kyndpro.com/frequently-asked-questions</loc>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>

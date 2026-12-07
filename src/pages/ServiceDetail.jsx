@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useParams, Link, Navigate, useNavigate, useLocation } from 'react-router-dom'
-import { Check, X, ChevronLeft, Heart, Star, ShieldCheck, ChevronUp, ChevronDown, CreditCard, Banknote } from 'lucide-react'
+import { Check, X, ChevronLeft, ChevronRight, Heart, Star, ShieldCheck, ChevronUp, ChevronDown, CreditCard, Banknote, Tag } from 'lucide-react'
 import { useServices } from '../context/ServicesContext'
 import { useBookings } from '../context/BookingsContext'
 import { useAuth } from '../context/AuthContext'
@@ -16,6 +16,7 @@ import MonthCalendar from '../components/MonthCalendar'
 import { serviceSchema, breadcrumbSchema } from '../lib/schema'
 import { usePrefillDetails, rememberedPayment } from '../lib/lastBooking'
 import { saveLastOrder } from '../lib/lastOrder'
+import { saveBookingResume, clearBookingResume } from '../lib/bookingResume'
 import { slugify } from '../lib/catalogCategories'
 import { formatSingaporePhoneInput, isValidSingaporePhone } from '../lib/phone'
 
@@ -269,8 +270,10 @@ const OfferModal = ({ open, onClose, subtotal, selectedServicesCount, hasBooked,
       <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
         <div className="flex items-start justify-between">
           <div>
-            <h3 className="font-bold text-charcoal">Apply a discount</h3>
-            <p className="text-xs text-warmgrey mt-0.5">Select an offer to use on this booking.</p>
+            <h3 className="font-bold text-charcoal">Apply a one-time offer</h3>
+            <p className="text-xs text-warmgrey mt-0.5">
+              Promotional offers are one-time use. Recurring plan discounts are applied automatically to every visit.
+            </p>
           </div>
           <button type="button" onClick={onClose} className="text-warmgrey/70 hover:text-charcoal">
             <X className="w-4 h-4" />
@@ -278,46 +281,63 @@ const OfferModal = ({ open, onClose, subtotal, selectedServicesCount, hasBooked,
         </div>
 
         <div className="mt-4 space-y-3">
-          {OFFERS.filter((offer) => offer.id !== 'refer' && (offer.id !== 'first' || !hasBooked)).map((offer) => {
-            const applicable = offerIsApplicable(offer, selectedServicesCount, hasBooked)
-            const discount = applicable ? computeDiscount(offer, subtotal, selectedServicesCount) : 0
-            const selected = selectedOffer?.id === offer.id
-            return (
-              <button
-                key={offer.id}
-                type="button"
-                disabled={!applicable}
-                onClick={() => onSelect(offer)}
-                className={`w-full text-left rounded-2xl border p-4 transition ${
-                  selected
-                    ? 'bg-accent-50 border-terracotta'
-                    : applicable
-                      ? 'bg-white border-lightstone hover:border-terracotta/50'
-                      : 'bg-lightstone/30 border-lightstone opacity-60 cursor-not-allowed'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <span className="inline-flex items-center rounded-full bg-warmlinen text-charcoal font-semibold px-2 py-1 text-[10px]">
-                      {offer.badge}
-                    </span>
-                    <h4 className="mt-2 font-semibold text-charcoal text-sm">{offer.title}</h4>
-                    <p className="text-xs text-warmgrey">{offer.subtitle}</p>
-                    {!applicable && (
-                      <p className="text-xs text-red-600 mt-1">Add 3 or more services to use this offer.</p>
-                    )}
+          {(() => {
+            const visibleOffers = OFFERS.filter((offer) => offer.id !== 'refer' && (offer.id !== 'first' || !hasBooked))
+            const bestOfferId = visibleOffers.reduce((best, offer) => {
+              const app = offerIsApplicable(offer, selectedServicesCount, hasBooked)
+              if (!app) return best
+              const disc = computeDiscount(offer, subtotal, selectedServicesCount)
+              return disc > best.disc ? { id: offer.id, disc } : best
+            }, { id: null, disc: 0 }).id
+            return visibleOffers.map((offer) => {
+              const applicable = offerIsApplicable(offer, selectedServicesCount, hasBooked)
+              const discount = applicable ? computeDiscount(offer, subtotal, selectedServicesCount) : 0
+              const selected = selectedOffer?.id === offer.id
+              const isBest = applicable && offer.id === bestOfferId
+              return (
+                <button
+                  key={offer.id}
+                  type="button"
+                  disabled={!applicable}
+                  onClick={() => onSelect(offer)}
+                  className={`w-full text-left rounded-2xl border p-4 transition ${
+                    selected
+                      ? 'bg-accent-50 border-terracotta'
+                      : applicable
+                        ? 'bg-white border-lightstone hover:border-terracotta/50'
+                        : 'bg-lightstone/30 border-lightstone opacity-60 cursor-not-allowed'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center rounded-full bg-warmlinen text-charcoal font-semibold px-2 py-1 text-[10px]">
+                          {offer.badge}
+                        </span>
+                        {isBest && (
+                          <span className="inline-flex items-center rounded-full bg-emerald-100 text-emerald-800 font-semibold px-2 py-1 text-[10px]">
+                            Best deal
+                          </span>
+                        )}
+                      </div>
+                      <h4 className="mt-2 font-semibold text-charcoal text-sm">{offer.title}</h4>
+                      <p className="text-xs text-warmgrey">{offer.subtitle}</p>
+                      {!applicable && (
+                        <p className="text-xs text-red-600 mt-1">Add 3 or more services to use this offer.</p>
+                      )}
+                    </div>
+                    <div className="shrink-0 text-right">
+                      {discount > 0 ? (
+                        <span className="text-sm font-bold text-terracotta">- {formatPrice(discount)}</span>
+                      ) : (
+                        applicable && <span className="text-sm font-bold text-terracotta">Free</span>
+                      )}
+                    </div>
                   </div>
-                  <div className="shrink-0 text-right">
-                    {discount > 0 ? (
-                      <span className="text-sm font-bold text-terracotta">- {formatPrice(discount)}</span>
-                    ) : (
-                      applicable && <span className="text-sm font-bold text-terracotta">Free</span>
-                    )}
-                  </div>
-                </div>
-              </button>
-            )
-          })}
+                </button>
+              )
+            })
+          })()}
         </div>
 
         <div className="mt-5 flex gap-2">
@@ -346,7 +366,7 @@ const OfferModal = ({ open, onClose, subtotal, selectedServicesCount, hasBooked,
 /* ---------- Sticky bottom booking bar ---------- */
 // The Details toggle unfolds a summary card above the total: what was picked,
 // when it repeats and how the price builds up.
-const BookingBar = ({ price, discount, submitting, disabled = false, quoteError = '', note, subnote, details = [] }) => {
+const BookingBar = ({ price, discount, submitting, quoteLoading = false, quoteFailed = false, onRetryQuote, quoteError = '', note, subnote, details = [] }) => {
   const [open, setOpen] = useState(false)
   return (
     <div className="fixed bottom-[calc(76px_+_var(--safe-bottom)_+_0.5rem)] md:bottom-0 left-0 right-0 z-50 bg-terracotta shadow-[0_-8px_24px_-12px_rgba(74,46,31,0.35)]">
@@ -387,14 +407,24 @@ const BookingBar = ({ price, discount, submitting, disabled = false, quoteError 
               </button>
             )}
           </div>
-          <button
-            type="submit"
-            form="booking-form"
-            disabled={submitting || disabled}
-            className="shrink-0 inline-flex items-center justify-center rounded-full bg-white hover:bg-white/90 disabled:opacity-60 text-terracotta font-semibold text-sm sm:text-base px-6 sm:px-8 py-3 transition"
-          >
-            {submitting ? 'Confirming...' : disabled ? 'Checking price...' : 'Confirm booking'}
-          </button>
+          {quoteFailed ? (
+            <button
+              type="button"
+              onClick={onRetryQuote}
+              className="shrink-0 inline-flex items-center justify-center rounded-full bg-white hover:bg-white/90 text-terracotta font-semibold text-sm sm:text-base px-6 sm:px-8 py-3 transition"
+            >
+              Retry price check
+            </button>
+          ) : (
+            <button
+              type="submit"
+              form="booking-form"
+              disabled={submitting || quoteLoading}
+              className="shrink-0 inline-flex items-center justify-center rounded-full bg-white hover:bg-white/90 disabled:opacity-60 text-terracotta font-semibold text-sm sm:text-base px-6 sm:px-8 py-3 transition"
+            >
+              {submitting ? 'Confirming...' : quoteLoading ? 'Checking price...' : 'Confirm booking'}
+            </button>
+          )}
         </div>
         {quoteError && <p className="mt-2 text-right text-xs text-white">{quoteError}</p>}
       </div>
@@ -869,12 +899,14 @@ const SessionPlanPanel = ({ sessionPrice, planId, onChoose, date, onPickDate, ti
         ))}
       </div>
 
-      <h4 className="mt-6 mb-3 font-heading text-base sm:text-lg font-bold text-charcoal">First session</h4>
+      <h4 className="mt-6 mb-3 font-heading text-base sm:text-lg font-bold text-charcoal">
+        {plan.id === 'once' ? 'Session date' : 'First session'}
+      </h4>
       <MonthCalendar
         value={date}
         minDate={minDate}
         canPick={(iso) => iso >= minDate}
-        isRepeat={(iso) => sessionRepeat(plan.id, date, iso)}
+        isRepeat={plan.id === 'once' ? undefined : (iso) => sessionRepeat(plan.id, date, iso)}
         onPick={onPickDate}
       />
       <SlotGrid loading={loading} error={slotsError} date={date} slots={slots} selected={time} onSelect={setTime} />
@@ -1275,7 +1307,6 @@ const ScheduledPanel = ({ date, setDate, time, setTime, minDate, onContinue, err
         value={date}
         minDate={minDate}
         canPick={(iso) => iso >= minDate}
-        isRepeat={() => false}
         onPick={(iso) => { setDate(iso); setTime('') }}
       />
       <SlotGrid loading={loading} error={slotsError} date={date} slots={slots} selected={time} onSelect={setTime} />
@@ -1650,7 +1681,11 @@ const AddressPaymentPanel = ({
   promoError,
   promoLoading,
   onOpenOfferModal,
-  errors
+  errors,
+  isRecurring = false,
+  monthlyEstimate = null,
+  perVisitPrice = null,
+  recurringDiscountPct = 0,
 }) => {
   const fieldInputClass = (field) => errors?.[field] ? `${inputCls} !border-red-500` : inputCls
   const fieldSelectClass = (field) => errors?.[field] ? `${selectCls} !border-red-500` : selectCls
@@ -1750,7 +1785,7 @@ const AddressPaymentPanel = ({
       </div>
 
       <div className="rounded-2xl bg-white ring-1 ring-lightstone p-4">
-        <h4 className="font-heading font-bold text-charcoal">Instructions for your partner</h4>
+        <h4 className="font-heading font-bold text-charcoal">Instructions for your Field Agent</h4>
         <p className="text-xs text-warmgrey mt-1">Optional — gate codes, pets, which rooms to focus on, anything else they should know.</p>
         <div className="mt-3">
           <textarea
@@ -1765,10 +1800,17 @@ const AddressPaymentPanel = ({
       </div>
 
       <div className="rounded-2xl bg-white ring-1 ring-lightstone p-4">
-        <div className="flex items-center justify-between">
-          <h4 className="font-heading font-bold text-charcoal">Promo / discount</h4>
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h4 className="font-heading font-bold text-charcoal">Promo / discount</h4>
+            <p className="text-[11px] text-warmgrey mt-0.5">
+              {isRecurring
+                ? `Repeat plan discount${recurringDiscountPct > 0 ? ` (${Math.round(recurringDiscountPct * 100)}% off every visit)` : ''} is applied automatically. Offers & referral codes are one-time use.`
+                : 'Offers and referral codes are one-time use.'}
+            </p>
+          </div>
           {discount > 0 && (
-            <span className="text-xs font-semibold text-terracotta">- {formatPrice(discount)}</span>
+            <span className="text-xs font-semibold text-terracotta shrink-0">- {formatPrice(discount)}</span>
           )}
         </div>
         <div className="mt-3 space-y-2">
@@ -1790,9 +1832,16 @@ const AddressPaymentPanel = ({
             <button
               type="button"
               onClick={onOpenOfferModal}
-              className="w-full text-left rounded-xl bg-warmlinen hover:bg-lightstone px-4 py-3 text-sm font-semibold text-charcoal transition"
+              className="w-full flex items-center justify-between gap-3 rounded-xl border border-terracotta/40 bg-accent-50/70 hover:bg-accent-100 hover:border-terracotta px-4 py-3 text-left transition"
             >
-              Apply a discount
+              <span className="flex items-center gap-2.5 min-w-0">
+                <Tag className="w-4 h-4 shrink-0 text-terracotta" />
+                <span className="text-sm font-semibold text-charcoal">Apply a discount</span>
+              </span>
+              <span className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-terracotta">
+                View offers
+                <ChevronRight className="w-4 h-4" />
+              </span>
             </button>
           )}
 
@@ -1836,17 +1885,36 @@ const AddressPaymentPanel = ({
 
       <div className="rounded-2xl bg-white ring-1 ring-lightstone p-4">
         <h4 className="font-heading font-bold text-charcoal">Payment</h4>
+        {isRecurring && (
+          <div className="mt-3 rounded-xl border border-terracotta/30 bg-accent-50/70 p-3 text-xs text-charcoal space-y-1">
+            <div className="font-semibold text-charcoal">Billed monthly in advance</div>
+            <p className="text-warmgrey leading-relaxed">
+              {monthlyEstimate != null
+                ? <>Estimated <strong className="text-charcoal">{formatPrice(monthlyEstimate)}/month</strong> ({perVisitPrice != null ? `${formatPrice(perVisitPrice)}/visit` : 'per plan'}), collected monthly in advance by card.</>
+                : <>Your recurring plan is collected <strong className="text-charcoal">monthly in advance</strong> by card.</>
+              } You can pause, reschedule, or cancel anytime before the next billing cycle.
+            </p>
+          </div>
+        )}
         <div className="mt-3 grid gap-2">
           <label className={`flex items-center gap-3 p-3 rounded-xl border transition cursor-pointer ${pay === 'card' ? 'bg-accent-100 border-terracotta' : 'bg-white border-lightstone'}`}>
             <input type="radio" name="payment" value="card" checked={pay === 'card'} onChange={() => setPay('card')} className="accent-terracotta" />
             <CreditCard className="w-4 h-4 text-charcoal" />
-            <span className="text-sm font-medium text-charcoal">Card</span>
+            <span className="text-sm font-medium text-charcoal">
+              {isRecurring ? 'Card (monthly in advance)' : 'Card'}
+            </span>
           </label>
-          <label className={`flex items-center gap-3 p-3 rounded-xl border transition cursor-pointer ${pay === 'cod' ? 'bg-accent-100 border-terracotta' : 'bg-white border-lightstone'}`}>
-            <input type="radio" name="payment" value="cod" checked={pay === 'cod'} onChange={() => setPay('cod')} className="accent-terracotta" />
-            <Banknote className="w-4 h-4 text-charcoal" />
-            <span className="text-sm font-medium text-charcoal">Cash</span>
-          </label>
+          {!isRecurring ? (
+            <label className={`flex items-center gap-3 p-3 rounded-xl border transition cursor-pointer ${pay === 'cod' ? 'bg-accent-100 border-terracotta' : 'bg-white border-lightstone'}`}>
+              <input type="radio" name="payment" value="cod" checked={pay === 'cod'} onChange={() => setPay('cod')} className="accent-terracotta" />
+              <Banknote className="w-4 h-4 text-charcoal" />
+              <span className="text-sm font-medium text-charcoal">Cash after service</span>
+            </label>
+          ) : (
+            <p className="text-[11px] text-warmgrey px-1">
+              Cash after service is available for one-time bookings only.
+            </p>
+          )}
         </div>
       </div>
     </div>
@@ -1857,7 +1925,7 @@ export default function ServiceDetail() {
   const { slug } = useParams()
   const { services, loading, reload } = useServices()
   const { bookings, addBooking, loaded: bookingsLoaded } = useBookings()
-  const { token, user } = useAuth()
+  const { token, user, sessionReady } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [availableCities, setAvailableCities] = useState([])
@@ -1920,6 +1988,7 @@ export default function ServiceDetail() {
   const [serverQuote, setServerQuote] = useState(null)
   const [quoteLoading, setQuoteLoading] = useState(false)
   const [quoteError, setQuoteError] = useState('')
+  const [quoteRetry, setQuoteRetry] = useState(0)
   useEffect(() => {
     if (openSections.addons && !addonsLoading && addons.length === 0) {
       setOpenSections({ variant: false, how: false, addons: false, payment: true })
@@ -2289,7 +2358,10 @@ export default function ServiceDetail() {
   }
   const quoteKey = JSON.stringify(quotePayload)
   useEffect(() => {
-    if (!token || !primary || !quoteItems.length) return
+    if (!token || !sessionReady || !primary || !quoteItems.length) {
+      setQuoteLoading(false)
+      return
+    }
     let ignore = false
     setQuoteLoading(true)
     setQuoteError('')
@@ -2314,7 +2386,7 @@ export default function ServiceDetail() {
         if (!ignore) setQuoteLoading(false)
       })
     return () => { ignore = true }
-  }, [token, primary?.catalogId, quoteKey])
+  }, [token, sessionReady, primary?.catalogId, quoteKey, quoteRetry])
 
   if (loading) {
     return (
@@ -2408,6 +2480,23 @@ export default function ServiceDetail() {
     } catch {}
   }, [draftStorageKey])
 
+  useEffect(() => {
+    if (!primary) return
+    saveBookingResume({
+      path: location.pathname,
+      serviceName: primary.subcategory || primary.name,
+      img: primary.img || primary.groupImg || primary.heroImg || null,
+      scheduleLabel: schedule === 'recurring'
+        ? `Recurring${cadence ? ` (${cadence})` : ''}`
+        : schedule === 'instant'
+          ? 'ASAP'
+          : date
+            ? `Scheduled · ${date}`
+            : 'In progress',
+      price: planTotal,
+    })
+  }, [primary?.id, primary?.name, primary?.subcategory, primary?.img, primary?.groupImg, primary?.heroImg, location.pathname, schedule, cadence, date, planTotal])
+
   const onSubmit = async (e) => {
     e.preventDefault()
     if (!token) {
@@ -2486,6 +2575,7 @@ export default function ServiceDetail() {
           cadence: data.cadence || order.cadence,
           recurrence: data.recurrence || order.recurrence,
         }
+        clearBookingResume()
         saveLastOrder(user?.id, orderWithId)
         addBooking(orderWithId)
         navigate('/booking/confirmed', { state: orderWithId, replace: true })
@@ -2592,14 +2682,33 @@ export default function ServiceDetail() {
         ].filter(Boolean).join(' · ')
 
   // Chosen weekdays drive the monthly estimate of a recurring house booking.
+  useEffect(() => {
+    if (schedule === 'recurring' && pay === 'cod') setPay('card')
+  }, [schedule, pay])
+
   const visitsPerMonth = housePlan.perMonth(recurringDayCount || housePlan.defaultDays?.length || 1)
+  const recurringMonthlyEstimate = schedule === 'recurring'
+    ? houseMode
+      ? visitPrice * visitsPerMonth
+      : officeMode && officeMonthlyPrice != null
+        ? officeMonthlyPrice * cleaners
+        : recurrence?.value === 'weekly'
+          ? planTotal * 4
+          : recurrence?.value === 'biweekly'
+            ? planTotal * 2
+            : recurrence?.value === 'fourweekly' || recurrence?.value === 'monthly'
+              ? planTotal
+              : null
+    : null
   const barSubnote = houseMode && schedule === 'recurring'
-    ? `Save ${Math.round(effectiveDiscount * 100)}% · about ${formatPrice(visitPrice * visitsPerMonth)} a month`
+    ? `Save ${Math.round(effectiveDiscount * 100)}% · ~${formatPrice(visitPrice * visitsPerMonth)}/mo billed monthly in advance`
     : officeMode && schedule === 'recurring'
-      ? (officeMonthlyPrice != null ? `${officePlan.title} · about ${formatPrice(officeMonthlyPrice * cleaners)} a month per cleaner` : null)
+      ? (officeMonthlyPrice != null ? `${officePlan.title} · ~${formatPrice(officeMonthlyPrice * cleaners)}/mo billed monthly in advance` : null)
       : wellnessMode && schedule === 'recurring'
-        ? `Save ${Math.round(effectiveDiscount * 100)}% · skip or pause anytime`
-        : null
+        ? `Save ${Math.round(effectiveDiscount * 100)}% · billed monthly in advance`
+        : schedule === 'recurring'
+          ? 'Billed monthly in advance · pause or cancel anytime'
+          : null
 
   // Rows for the bar's expandable details box: what was picked, when it
   // repeats, and how the headline price is built up.
@@ -2925,6 +3034,10 @@ export default function ServiceDetail() {
                 errors={errors}
                 autofilled={autofilled}
                 onClearAddress={clearAddress}
+                isRecurring={schedule === 'recurring'}
+                monthlyEstimate={recurringMonthlyEstimate}
+                perVisitPrice={planTotal}
+                recurringDiscountPct={effectiveDiscount}
               />
             </SectionCard>
           </form>
@@ -2935,7 +3048,9 @@ export default function ServiceDetail() {
         price={planTotal}
         discount={planDiscountAmount}
         submitting={submitting}
-        disabled={!!token && (quoteLoading || !quoteMatchesCurrent)}
+        quoteLoading={!!token && (quoteLoading || (!sessionReady && !quoteMatchesCurrent))}
+        quoteFailed={!!token && sessionReady && !quoteLoading && !quoteMatchesCurrent}
+        onRetryQuote={() => setQuoteRetry((n) => n + 1)}
         quoteError={quoteError}
         note={totalNote}
         subnote={barSubnote}
