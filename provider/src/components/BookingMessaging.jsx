@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { Send, MessageCircle, X, Loader2 } from 'lucide-react'
 import { useAuth, API_BASE } from '../context/AuthContext'
 import { providerFetch } from '../lib/api'
-import useBookingMessages from '../../../src/hooks/useBookingMessages'
+import useBookingMessages from '../hooks/useBookingMessages'
 
 const providerRequest = (url, options) => providerFetch(url, options)
 
