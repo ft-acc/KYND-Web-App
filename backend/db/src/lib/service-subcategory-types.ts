@@ -6,6 +6,7 @@ export interface ServiceSubcategory {
   title: string;
   image: string | null;
   sortOrder: number;
+  bundleDiscountPct?: number;
   tags: string[];
   createdAt: string;
   updatedAt: string;

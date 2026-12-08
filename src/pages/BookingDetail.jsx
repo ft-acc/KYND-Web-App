@@ -47,7 +47,7 @@ function toLocalInput(iso) {
 
 const cancelledByLabel = (by) => {
   if (by === 'customer') return 'Cancelled by you'
-  if (by === 'admin') return 'Cancelled by Helpr support'
+  if (by === 'admin') return 'Cancelled by Kynd support'
   if (by === 'provider') return 'Cancelled by the partner'
   return 'Cancelled'
 }
@@ -72,7 +72,7 @@ function StatusBanner({ booking }) {
     // For non-recurring bookings, use the main booking status
     if (booking.status === 'cancelled') { cls = 'bg-red-50 text-red-700 border-red-100'; Icon = XCircle; label = cancelledByLabel(booking.cancelledBy) }
     else if (booking.status === 'completed') { cls = 'bg-sage/10 text-sage border-sage/20'; Icon = CheckCircle2; label = 'Completed' }
-    else if (booking.schedule === 'instant') { cls = 'bg-amber-50 text-amber-700 border-amber-100'; Icon = Zap; label = 'In progress — Pro on the way' }
+    else if (booking.schedule === 'instant') { cls = 'bg-amber-50 text-amber-700 border-amber-100'; Icon = Zap; label = 'In progress — Field Agent on the way' }
   }
   
   return (

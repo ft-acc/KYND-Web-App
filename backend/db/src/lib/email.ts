@@ -7,7 +7,7 @@
  *   - SendGrid: SENDGRID_API_KEY=...
  *
  * Optional:
- *   - EMAIL_FROM="Kynd <noreply@kyndpro.com>"
+ *   - EMAIL_FROM="Kynd <hello@kynd.sg>"
  *   - PUBLIC_ORIGIN="https://kyndpro.com"
  *
  * When no provider key is configured, sends are safely skipped with a concise
@@ -29,7 +29,7 @@ export type EmailResult = {
 };
 
 function emailFrom(): string {
-  return (process.env.EMAIL_FROM || 'Kynd <noreply@kyndpro.com>').trim();
+  return (process.env.EMAIL_FROM || 'Kynd <hello@kynd.sg>').trim();
 }
 
 export function publicAppOrigin(): string {
@@ -65,7 +65,7 @@ function wrapLayout(title: string, bodyHtml: string): string {
       ${bodyHtml}
     </div>
     <div style="padding:16px 28px;background:#FAF7F2;border-top:1px solid #EFE8DC;font-size:12px;color:#7A6E65;">
-      Need help? Reply to help@kynd.sg · <a href="${publicAppOrigin()}" style="color:#C26D4A;text-decoration:none;">kyndpro.com</a>
+      Need help? Reply to hello@kynd.sg · <a href="${publicAppOrigin()}" style="color:#C26D4A;text-decoration:none;">kyndpro.com</a>
     </div>
   </div>
 </body>
@@ -266,6 +266,80 @@ export async function sendPasswordResetEmail(params: {
   return sendEmail({
     to: params.to,
     subject: 'Reset your Kynd password',
+    html,
+    text,
+  });
+}
+
+export async function sendEmailVerificationEmail(params: {
+  to: string;
+  name: string;
+  verifyUrl: string;
+}): Promise<EmailResult> {
+  const firstName = params.name.trim().split(/\s+/)[0] || 'there';
+  const html = wrapLayout(
+    `Confirm your email, ${firstName}`,
+    `<p style="margin:0 0 12px;font-size:14px;line-height:1.6;">Thanks for signing up with Kynd! Please confirm your email address so you can place bookings and receive schedule updates.</p>
+     <p style="margin:18px 0;"><a href="${escapeHtml(params.verifyUrl)}" style="display:inline-block;background:#C26D4A;color:#FFFFFF;text-decoration:none;font-weight:600;font-size:14px;padding:10px 20px;border-radius:999px;">Confirm email address</a></p>
+     <p style="margin:0;font-size:12px;color:#7A6E65;">This link expires in 24 hours. If you didn't create a Kynd account, you can safely ignore this email.</p>`
+  );
+  const text = `Confirm your Kynd email address:\n${params.verifyUrl}\n\nThis link expires in 24 hours.`;
+  return sendEmail({
+    to: params.to,
+    subject: 'Confirm your Kynd email address',
+    html,
+    text,
+  });
+}
+
+export async function sendPartnerRescheduleNoticeEmail(params: {
+  to: string;
+  partnerName: string;
+  bookingId: string;
+  oldScheduledAt?: string | null;
+  newScheduledAt: string;
+  serviceName?: string;
+}): Promise<EmailResult> {
+  const html = wrapLayout(
+    `Booking rescheduled (#${params.bookingId})`,
+    `<p style="margin:0 0 12px;font-size:14px;line-height:1.6;">Hi ${escapeHtml(params.partnerName)}, a customer booking has been rescheduled. Please review your crew schedule in Partner OS and assign the right Field Agent.</p>
+     <div style="margin:14px 0;padding:14px;background:#FAF7F2;border:1px solid #EFE8DC;border-radius:12px;font-size:13px;line-height:1.6;">
+       <div><strong>Booking ID:</strong> ${escapeHtml(params.bookingId)}</div>
+       ${params.serviceName ? `<div><strong>Service:</strong> ${escapeHtml(params.serviceName)}</div>` : ''}
+       ${params.oldScheduledAt ? `<div><strong>Previous slot:</strong> ${escapeHtml(params.oldScheduledAt)} SGT</div>` : ''}
+       <div><strong>New slot:</strong> ${escapeHtml(params.newScheduledAt)} SGT</div>
+     </div>
+     <p style="margin:18px 0 0;"><a href="${publicAppOrigin()}/vendor/jobs" style="display:inline-block;background:#C26D4A;color:#FFFFFF;text-decoration:none;font-weight:600;font-size:14px;padding:10px 20px;border-radius:999px;">Open Partner OS</a></p>`
+  );
+  const text = `Booking rescheduled (#${params.bookingId})\nNew slot: ${params.newScheduledAt} SGT\nReview your crew schedule in Partner OS: ${publicAppOrigin()}/vendor/jobs`;
+  return sendEmail({
+    to: params.to,
+    subject: `Booking rescheduled — ${params.bookingId}`,
+    html,
+    text,
+  });
+}
+
+export async function sendCustomQuoteReadyEmail(params: {
+  to: string;
+  name: string;
+  bookingId: string;
+  total: number;
+  checkoutUrl: string;
+}): Promise<EmailResult> {
+  const html = wrapLayout(
+    `Your custom package quote is ready (#${params.bookingId})`,
+    `<p style="margin:0 0 12px;font-size:14px;line-height:1.6;">Hi ${escapeHtml(params.name)}, we've finalized the details and pricing for your custom Kynd package.</p>
+     <div style="margin:14px 0;padding:14px;background:#FAF7F2;border:1px solid #EFE8DC;border-radius:12px;font-size:13px;line-height:1.6;">
+       <div><strong>Package ID:</strong> ${escapeHtml(params.bookingId)}</div>
+       <div><strong>Final quote:</strong> S$${Number(params.total || 0).toFixed(2)}</div>
+     </div>
+     <p style="margin:18px 0 0;"><a href="${escapeHtml(params.checkoutUrl)}" style="display:inline-block;background:#C26D4A;color:#FFFFFF;text-decoration:none;font-weight:600;font-size:14px;padding:10px 20px;border-radius:999px;">Review &amp; pay</a></p>`
+  );
+  const text = `Your Kynd custom package quote (#${params.bookingId}) is ready: S$${Number(params.total || 0).toFixed(2)}.\nReview & pay: ${params.checkoutUrl}`;
+  return sendEmail({
+    to: params.to,
+    subject: `Your Kynd package quote is ready — ${params.bookingId}`,
     html,
     text,
   });

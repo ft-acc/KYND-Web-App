@@ -8,8 +8,13 @@ import {
   startTimeFromScheduledAt,
 } from './pricingRules';
 import { officeRecurringVisitTotal, recurringDiscountPct } from './recurringPricing';
+import { countAvailableReferralCredits, REFERRER_REWARD_AMOUNT } from './referrals';
 
 const MAX_ORDER_TOTAL = 50_000;
+export const MAX_CASH_ORDER_TOTAL = Math.max(
+  1,
+  Number(process.env.MAX_CASH_ORDER_TOTAL) || 250
+);
 
 export class PricingError extends Error {
   status: number;
@@ -33,13 +38,16 @@ function slugify(name: string) {
 function computeOfferDiscount(
   offerId: string | undefined | null,
   subtotal: number,
-  serviceCount: number
+  serviceCount: number,
+  bundleDiscountPct = 15
 ): number {
   if (!offerId || !Number.isFinite(subtotal) || subtotal <= 0) return 0;
   if (offerId === 'first') return Math.min(subtotal, 10);
+  if (offerId === 'referral_credit') return Math.min(subtotal, REFERRER_REWARD_AMOUNT);
   if (offerId === 'bundle') {
     if (serviceCount < 3) return 0;
-    return Math.round(subtotal * 0.15);
+    const pct = Math.max(0, Math.min(50, Number(bundleDiscountPct) || 15));
+    return Math.round(subtotal * (pct / 100));
   }
   return 0;
 }
@@ -85,12 +93,24 @@ async function resolveEligibleOffers(
     }
   }
 
+  if (requested === 'referral_credit' && userId) {
+    const credits = await countAvailableReferralCredits(userId, db);
+    if (credits > 0) offerId = 'referral_credit';
+  }
+
   const referralCode = typeof requestedReferralCode === 'string'
     ? requestedReferralCode.trim().toUpperCase()
     : '';
   if (referralCode) {
     if (!userId || referralCode.length > 20) {
       throw new PricingError('Invalid referral code.');
+    }
+    const [existingBookings]: any = await db.query(
+      `SELECT id FROM bookings WHERE user_id = ? AND status <> 'cancelled' LIMIT 1`,
+      [userId]
+    );
+    if (existingBookings?.length) {
+      throw new PricingError('Referral codes can only be used on your first booking.');
     }
     const [referrers]: any = await db.query(
       `SELECT id FROM users
@@ -402,8 +422,33 @@ export async function priceOrder(input: {
     db
   );
 
+  // Load configurable bundle_discount_pct if any booked service belongs to a subcategory with one.
+  let bundleDiscountPct = 15;
+  if (eligible.offerId === 'bundle' && resolvedServices.length > 0) {
+    try {
+      const ids = resolvedServices.map((r) => Number(r.service.id));
+      const [pctRows]: any = await db.query(
+        `SELECT MAX(sc.bundle_discount_pct) AS pct
+           FROM catalog_services s
+           JOIN catalog_subcategories sc ON sc.id = s.subcategory_id
+          WHERE s.id IN (${ids.map(() => '?').join(',')})
+            AND sc.bundle_discount_pct IS NOT NULL`,
+        ids
+      );
+      const dbPct = Number(pctRows?.[0]?.pct);
+      if (Number.isFinite(dbPct) && dbPct > 0) bundleDiscountPct = dbPct;
+    } catch {
+      // Fallback to 15% if column isn't migrated yet
+    }
+  }
+
   const beforeDiscount = base + addonTotal;
-  const offerDiscount = computeOfferDiscount(eligible.offerId, beforeDiscount, pricedItems.length);
+  const offerDiscount = computeOfferDiscount(
+    eligible.offerId,
+    beforeDiscount,
+    pricedItems.length,
+    bundleDiscountPct
+  );
   const referralDiscount = eligible.referralCode
     ? Math.min(beforeDiscount, 15)
     : 0;

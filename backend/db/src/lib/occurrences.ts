@@ -6,6 +6,7 @@ import {
 import { sgtDateTime } from './sgt';
 import { inheritVisitFinancials, recordVendorCompletion } from './vendorFinance';
 import { verifyStoredCardPayment } from './paymentVerification';
+import { awardReferralRewardOnCompletion } from './referrals';
 
 // Rows written to booking_occurrences: one per visit of a recurring booking.
 // `INSERT IGNORE` leans on the (booking_id, seq) unique key so a retried
@@ -296,6 +297,9 @@ export async function completeNextOccurrence(bookingDbId: number, providerId?: n
       await topUpLocked(bookingDbId, db);
     }
     await db.commit();
+    if (next) {
+      await awardReferralRewardOnCompletion(bookingDbId, pool);
+    }
     return next || null;
   } catch (error) {
     await db.rollback();

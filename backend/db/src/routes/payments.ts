@@ -17,6 +17,7 @@ import {
 import {
   newBookingReference, normalizeBookingContact, parseIsoDateTime,
 } from '../lib/bookingInput';
+import { ensureAirwallexCustomerId } from '../lib/recurringBilling';
 
 const router = Router();
 
@@ -118,6 +119,19 @@ router.post('/create-intent', async (req, res) => {
   try {
     const session = req.session!;
 
+    try {
+      const [uRows]: any = await pool.query(
+        'SELECT email_verified FROM users WHERE id = ? LIMIT 1',
+        [session.id]
+      );
+      if (uRows?.[0] && uRows[0].email_verified === 0) {
+        return res.status(403).json({
+          error: 'Please confirm your email address before completing checkout. Check your inbox for the verification link.',
+          code: 'EMAIL_NOT_VERIFIED',
+        });
+      }
+    } catch { /* pre-migration fallback */ }
+
     const body = req.body || {};
     const {
       returnUrl, items, addOns, schedule, offer, contact,
@@ -178,18 +192,24 @@ router.post('/create-intent', async (req, res) => {
     }
 
     const bookingId = newBookingReference();
+    const airwallexCustomerId = schedule === 'recurring'
+      ? await ensureAirwallexCustomerId(session.id, session.email, session.name)
+      : null;
+
     const intent = await createPaymentIntent({
       amount: priced.total,
       currency: paymentCurrency,
       merchantOrderId: bookingId,
+      customerId: airwallexCustomerId || undefined,
       metadata: {
         userId: String(session.id),
         bookingId,
         total: String(priced.total),
         discount: String(priced.discount),
+        recurring: schedule === 'recurring' ? 'true' : 'false',
       },
       returnUrl: validatedReturnUrl,
-      descriptor: 'KYND Services',
+      descriptor: schedule === 'recurring' ? 'KYND Monthly Plan' : 'KYND Services',
     });
 
     if (priced.offerId === 'first') {
@@ -227,6 +247,8 @@ router.post('/create-intent', async (req, res) => {
       clientSecret: intent.client_secret,
       amount: intent.amount,
       currency: intent.currency,
+      airwallexCustomerId: airwallexCustomerId || undefined,
+      recurring: schedule === 'recurring',
       pricedTotal: priced.total,
       discount: priced.discount,
       items: priced.items,

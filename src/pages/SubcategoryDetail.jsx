@@ -467,8 +467,9 @@ export default function SubcategoryDetail() {
     (sum, e) => sum + Number(e.variant?.price || 0) * (e.config.qty || 1),
     0
   )
+  const bundlePct = Number(subcategory?.bundleDiscountPct) > 0 ? Number(subcategory.bundleDiscountPct) : 15
   const bundleEligible = selectedCount >= 3
-  const bundleDiscount = bundleEligible ? Math.round(subtotal * 0.15) : 0
+  const bundleDiscount = bundleEligible ? Math.round(subtotal * (bundlePct / 100)) : 0
   const estimatedTotal = Math.max(0, subtotal - bundleDiscount)
   const canContinue = selectedCount > 0 || otherSelected
 
@@ -478,15 +479,15 @@ export default function SubcategoryDetail() {
       path: `/help/${slug}`,
       serviceName: `${subcategory.title} (${selectedCount} ${selectedCount === 1 ? 'service' : 'services'})`,
       img: subcategory.image ? serviceImageUrl(subcategory.image) : null,
-      scheduleLabel: bundleEligible ? 'Custom package · 15% bundle savings' : 'Custom package',
+      scheduleLabel: bundleEligible ? `Custom package · ${bundlePct}% bundle savings` : 'Custom package',
       price: estimatedTotal,
     })
-  }, [subcategory, slug, selectedCount, bundleEligible, estimatedTotal])
+  }, [subcategory, slug, selectedCount, bundleEligible, bundlePct, estimatedTotal])
 
   const onContinue = () => {
     if (otherSelected && selectedCount === 0) {
       const body = `Package request: ${subcategory.title}\n\nPlease tell us what services, dates, and headcount you need:\n\n`
-      window.location.href = `mailto:help@kynd.sg?subject=${encodeURIComponent('Custom package request: ' + subcategory.title)}&body=${encodeURIComponent(body)}`
+      window.location.href = `mailto:hello@kynd.sg?subject=${encodeURIComponent('Custom package request: ' + subcategory.title)}&body=${encodeURIComponent(body)}`
       return
     }
     if (selectedCount === 0) return
@@ -764,7 +765,7 @@ export default function SubcategoryDetail() {
                 </span>
                 {bundleDiscount > 0 && (
                   <span className="text-xs font-semibold text-emerald-700">
-                    Saves S${bundleDiscount} (15% bundle)
+                    Saves S${bundleDiscount} ({bundlePct}% bundle)
                   </span>
                 )}
               </div>

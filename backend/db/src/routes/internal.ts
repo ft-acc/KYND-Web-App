@@ -8,6 +8,7 @@ import { findMissedBookings, findMissedOccurrences, markMissedNotified } from '.
 import { sendProviderAssignmentWhatsApp, sendMissedJobsWhatsApp } from '../lib/whatsapp';
 import { runVendorPayoutBatch } from '../lib/payouts';
 import { reconcileStalePaymentCheckouts } from '../lib/paymentCheckouts';
+import { runRecurringBillingBatch } from '../lib/recurringBilling';
 
 const router = Router();
 
@@ -250,5 +251,26 @@ router.post('/expire-offers', async (req, res) => {
   }
 });
 */
+
+/**
+ * Automated monthly recurring billing (Airwallex Payment Consents).
+ * Charges active recurring card bookings on their exact monthly anniversary
+ * date/time at the exact checkout value. Suggested schedule: every 15 minutes
+ * (or hourly) using INTERNAL_API_TOKEN.
+ */
+router.post('/charge-recurring', async (req, res) => {
+  if (!isAuthorizedCaller(req.headers.authorization)) {
+    return res.status(401).json({ error: 'Invalid internal token.' });
+  }
+
+  try {
+    const result = await runRecurringBillingBatch();
+    return res.status(200).json(result);
+  } catch (error: any) {
+    if (error?.status === 409) return res.status(409).json({ error: error.message });
+    console.error('[POST /api/internal/charge-recurring]', error);
+    return res.status(500).json({ error: 'Failed to run recurring billing batch.' });
+  }
+});
 
 export default router;

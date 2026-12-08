@@ -15,6 +15,7 @@ interface DbSubcategoryRow {
   title: string;
   image: string | null;
   sort_order: number;
+  bundle_discount_pct?: number | null;
   tags: string | null;
   created_at: string;
   updated_at: string;
@@ -42,6 +43,9 @@ function mapRow(row: DbSubcategoryRow): ServiceSubcategory {
     title: row.title,
     image: row.image,
     sortOrder: row.sort_order,
+    bundleDiscountPct: Number.isFinite(Number(row.bundle_discount_pct)) && Number(row.bundle_discount_pct) > 0
+      ? Number(row.bundle_discount_pct)
+      : 15,
     tags: row.tags ? row.tags.split("|") : [],
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -109,6 +113,7 @@ async function syncSubcategoryServices(
 export async function getServiceSubcategories(): Promise<ServiceSubcategory[]> {
   const [rows] = await pool.query(
     `SELECT sc.id, sc.slug, sc.category, sc.label, sc.title, sc.image, sc.sort_order,
+            sc.bundle_discount_pct,
             GROUP_CONCAT(s.name ORDER BY s.id SEPARATOR '|') AS tags,
             sc.created_at, sc.updated_at
      FROM service_subcategories sc
@@ -126,6 +131,7 @@ export async function getServiceSubcategoryById(
   const whereClause = isNumericId(idOrSlug) ? "sc.id = ?" : "sc.slug = ?";
   const [catRows] = await pool.query(
     `SELECT sc.id, sc.slug, sc.category, sc.label, sc.title, sc.image, sc.sort_order,
+            sc.bundle_discount_pct,
             sc.created_at, sc.updated_at
      FROM service_subcategories sc
      WHERE ${whereClause}`,
@@ -151,9 +157,13 @@ export async function createServiceSubcategory(
     throw new Error("Slug is required.");
   }
 
+  const bundleDiscountPct = Math.max(
+    0,
+    Math.min(50, Number(input.bundleDiscountPct ?? 15) || 15)
+  );
   const [result] = await pool.query<mysql.ResultSetHeader>(
-    `INSERT INTO service_subcategories (slug, category, label, title, image, sort_order)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO service_subcategories (slug, category, label, title, image, sort_order, bundle_discount_pct)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [
       slug,
       input.category?.trim() || null,
@@ -161,6 +171,7 @@ export async function createServiceSubcategory(
       input.title.trim(),
       input.image || null,
       input.sortOrder ?? 0,
+      bundleDiscountPct,
     ]
   );
 
@@ -182,9 +193,12 @@ export async function updateServiceSubcategory(
   if (!existing) return null;
 
   const slug = (input.slug?.trim() || existing.slug).slice(0, 100);
+  const nextBundlePct = input.bundleDiscountPct !== undefined
+    ? Math.max(0, Math.min(50, Number(input.bundleDiscountPct) || 0))
+    : (existing.bundleDiscountPct ?? 15);
   const [result] = await pool.query<mysql.ResultSetHeader>(
     `UPDATE service_subcategories
-     SET slug = ?, category = ?, label = ?, title = ?, image = ?, sort_order = ?
+     SET slug = ?, category = ?, label = ?, title = ?, image = ?, sort_order = ?, bundle_discount_pct = ?
      WHERE id = ?`,
     [
       slug,
@@ -193,6 +207,7 @@ export async function updateServiceSubcategory(
       input.title?.trim() ?? existing.title,
       input.image !== undefined ? input.image || null : existing.image,
       input.sortOrder ?? existing.sortOrder,
+      nextBundlePct,
       existing.id,
     ]
   );

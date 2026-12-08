@@ -91,8 +91,8 @@ export async function sendProviderAssignmentWhatsApp(
   // new assignment, so it gets its own opening line.
   const isRecurringVisit = booking.schedule === 'recurring' && !!booking.visitSeq;
   const intro = isRecurringVisit
-    ? `Your next visit for a recurring booking on *Helpr* is coming up.\n\n`
-    : `You have been assigned a new service booking on *Helpr*.\n\n`;
+    ? `Your next visit for a recurring booking on *Kynd* is coming up.\n\n`
+    : `You have been assigned a new service booking on *Kynd*.\n\n`;
 
   const messageText =
     `Hi ${providerName} 👋\n\n` +

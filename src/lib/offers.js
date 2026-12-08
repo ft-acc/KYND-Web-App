@@ -1,9 +1,10 @@
 import { API_BASE, apiFetch } from './api'
 
 export const OFFERS = [
-  { id: 'first', badge: 'S$10 off', title: 'First booking', subtitle: 'On any service', action: 'Apply at checkout' },
-  { id: 'refer', badge: 'S$15', title: 'Refer a friend', subtitle: 'For each successful referral', action: 'Copy code' },
-  // { id: 'bundle', badge: '15% off', title: 'Bundle 3+ services', subtitle: 'Book more, save more', action: 'Build a bundle' }
+  { id: 'first', badge: 'S$10 off', title: 'First booking', subtitle: 'On any service (stacks with recurring)', action: 'Apply at checkout' },
+  { id: 'referral_credit', badge: 'S$10 off', title: 'Referral reward', subtitle: 'Earned when your friend completes their first booking', action: 'Apply at checkout' },
+  { id: 'refer', badge: 'S$15', title: 'Refer a friend', subtitle: 'Friend gets S$15 off first booking; you earn S$10 after completion', action: 'Copy code' },
+  { id: 'bundle', badge: '15% off', title: 'Bundle 3+ services', subtitle: 'Book 3 or more services together', action: 'Build a bundle' },
 ]
 
 const STORAGE_KEY = 'kynd.selectedOffer'
@@ -30,22 +31,49 @@ export function clearStoredOffer() {
   } catch {}
 }
 
-export function computeDiscount(offer, subtotal, selectedServiceCount = 1) {
+export function computeDiscount(offer, subtotal, selectedServiceCount = 1, bundleDiscountPct = 15) {
   if (!offer || !offer.id) return 0
   if (offer.id === 'first') return Math.min(subtotal, 10)
+  if (offer.id === 'referral_credit') return Math.min(subtotal, 10)
   if (offer.id === 'refer') return 0 // referral discount is applied via a promo code, not as a self-selected offer
   if (offer.id === 'bundle') {
     if (selectedServiceCount < 3) return 0
-    return Math.round(subtotal * 0.15)
+    return Math.round(subtotal * (Number(bundleDiscountPct || 15) / 100))
   }
   return 0
 }
 
-export function offerIsApplicable(offer, selectedServiceCount = 1, hasBooked = false) {
+export function offerIsApplicable(offer, selectedServiceCount = 1, hasBooked = false, referralCreditCount = 0) {
   if (!offer) return false
   if (offer.id === 'first') return !hasBooked
+  if (offer.id === 'referral_credit') return Number(referralCreditCount) > 0
   if (offer.id === 'bundle') return selectedServiceCount >= 3
   return true
+}
+
+/**
+ * Picks the highest-value eligible offer so checkout can auto-apply the best
+ * deal for the customer automatically.
+ */
+export function pickBestOffer({
+  subtotal,
+  selectedServiceCount = 1,
+  hasBooked = false,
+  referralCreditCount = 0,
+  bundleDiscountPct = 15,
+} = {}) {
+  let best = null
+  let bestSavings = 0
+  for (const offer of OFFERS) {
+    if (offer.id === 'refer') continue
+    if (!offerIsApplicable(offer, selectedServiceCount, hasBooked, referralCreditCount)) continue
+    const savings = computeDiscount(offer, subtotal, selectedServiceCount, bundleDiscountPct)
+    if (savings > bestSavings) {
+      best = offer
+      bestSavings = savings
+    }
+  }
+  return best
 }
 
 export function getReferralCode(user) {

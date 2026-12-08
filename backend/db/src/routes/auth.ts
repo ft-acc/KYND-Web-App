@@ -3,10 +3,11 @@ import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import pool from '../lib/mysql';
 import { createSessionToken, SESSION_COOKIE_NAME, verifySessionToken } from '../lib/auth';
-import { ensureReferralCode, newReferralCode, validateReferralCode } from '../lib/referrals';
+import { ensureReferralCode, newReferralCode, validateReferralCode, countAvailableReferralCredits } from '../lib/referrals';
 import {
   isEmailConfigured,
   publicAppOrigin,
+  sendEmailVerificationEmail,
   sendPasswordResetEmail,
   sendWelcomeEmail,
 } from '../lib/email';
@@ -35,7 +36,7 @@ router.post('/login', async (req, res) => {
 
     // Find user by email
     const [users] = await pool.query(
-      'SELECT id, name, email, password_hash, role, status, session_version, created_at, referral_code FROM users WHERE email = ?',
+      'SELECT id, name, email, password_hash, role, status, session_version, created_at, referral_code, email_verified FROM users WHERE email = ?',
       [normalizedEmail]
     );
 
@@ -75,6 +76,10 @@ router.post('/login', async (req, res) => {
 
     setSessionCookie(res, token, user.role);
 
+    const availableReferralCredits = user.role === 'user'
+      ? await countAvailableReferralCredits(user.id, pool)
+      : 0;
+
     return res.json({
       id: user.id,
       name: user.name,
@@ -82,6 +87,8 @@ router.post('/login', async (req, res) => {
       role: user.role,
       createdAt: user.created_at,
       referralCode: user.referral_code,
+      emailVerified: user.email_verified !== 0,
+      availableReferralCredits,
     });
   } catch (error) {
     console.error('Login error:', error);
@@ -117,6 +124,18 @@ router.post('/logout', async (req, res) => {
 router.get('/session', async (req, res) => {
   const session = await getSession(req);
   if (!session) return res.status(401).json({ error: 'Authentication required.' });
+  let emailVerified = true;
+  let availableReferralCredits = 0;
+  if (session.role === 'user') {
+    try {
+      const [uRows]: any = await pool.query(
+        'SELECT email_verified FROM users WHERE id = ? LIMIT 1',
+        [session.id]
+      );
+      if (uRows?.[0] && uRows[0].email_verified === 0) emailVerified = false;
+    } catch { /* column optional pre-migration */ }
+    availableReferralCredits = await countAvailableReferralCredits(session.id, pool);
+  }
   return res.json({
     id: session.id,
     name: session.name,
@@ -124,6 +143,8 @@ router.get('/session', async (req, res) => {
     role: session.role,
     vendorId: session.vendorId,
     providerId: session.providerId,
+    emailVerified,
+    availableReferralCredits,
   });
 });
 
@@ -163,10 +184,13 @@ router.post('/signup', async (req, res) => {
 
     const referralCode = newReferralCode();
 
+    const rawVerifyToken = crypto.randomBytes(32).toString('hex');
+    const hashedVerifyToken = crypto.createHash('sha256').update(rawVerifyToken).digest('hex');
+
     // Insert user without explicitly listing 'joined', relying on DEFAULT CURRENT_DATE
     const [result] = await pool.query(
-      'INSERT INTO users (name, email, password_hash, role, status, referral_code) VALUES (?, ?, ?, ?, ?, ?)',
-      [name.trim(), normalizedEmail, passwordHash, assignedRole, 'active', referralCode]
+      'INSERT INTO users (name, email, password_hash, role, status, referral_code, email_verified, email_verification_token, email_verification_expires_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))',
+      [name.trim(), normalizedEmail, passwordHash, assignedRole, 'active', referralCode, hashedVerifyToken]
     );
 
     const insertResult = result as any;
@@ -189,12 +213,13 @@ router.post('/signup', async (req, res) => {
 
     setSessionCookie(res, token, assignedRole);
 
-    // Send account confirmation / welcome email without blocking signup response.
-    sendWelcomeEmail({
+    const verifyUrl = `${publicAppOrigin()}/verify-email?token=${encodeURIComponent(rawVerifyToken)}`;
+    // Send email verification link (and welcome copy) without blocking signup response.
+    sendEmailVerificationEmail({
       to: normalizedEmail,
       name: name.trim(),
-      referralCode,
-    }).catch((err) => console.error('[auth/signup] welcome email failed:', err));
+      verifyUrl,
+    }).catch((err) => console.error('[auth/signup] verification email failed:', err));
 
     return res.status(201).json({
       id: userId,
@@ -203,10 +228,87 @@ router.post('/signup', async (req, res) => {
       role: assignedRole,
       createdAt,
       referralCode,
+      emailVerified: false,
+      availableReferralCredits: 0,
     });
   } catch (error: any) {
     console.error('Signup error:', error);
     return res.status(500).json({ error: 'Unable to create account.' });
+  }
+});
+
+router.post('/verify-email', async (req, res) => {
+  try {
+    const rawToken = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+    if (!rawToken || rawToken.length < 16) {
+      return res.status(400).json({ error: 'Verification token is required.' });
+    }
+    const hashed = crypto.createHash('sha256').update(rawToken).digest('hex');
+    const [rows]: any = await pool.query(
+      `SELECT id, name, email, referral_code, email_verified, email_verification_expires_at
+         FROM users
+        WHERE email_verification_token = ?
+        LIMIT 1`,
+      [hashed]
+    );
+    const user = rows?.[0];
+    if (!user) {
+      return res.status(400).json({ error: 'Invalid or expired verification link.' });
+    }
+    if (user.email_verification_expires_at && new Date(user.email_verification_expires_at).getTime() < Date.now()) {
+      return res.status(400).json({ error: 'This verification link has expired. Please request a new one.' });
+    }
+    await pool.query(
+      `UPDATE users
+          SET email_verified = 1,
+              email_verification_token = NULL,
+              email_verification_expires_at = NULL
+        WHERE id = ?`,
+      [user.id]
+    );
+    sendWelcomeEmail({
+      to: user.email,
+      name: user.name,
+      referralCode: user.referral_code,
+    }).catch((err) => console.error('[auth/verify-email] welcome email failed:', err));
+    return res.json({ verified: true });
+  } catch (error) {
+    console.error('[POST /api/auth/verify-email]', error);
+    return res.status(500).json({ error: 'Unable to verify email.' });
+  }
+});
+
+router.post('/resend-verification', requireCustomerSession, async (req, res) => {
+  try {
+    const session = req.session!;
+    const [rows]: any = await pool.query(
+      'SELECT id, name, email, email_verified FROM users WHERE id = ? LIMIT 1',
+      [session.id]
+    );
+    const user = rows?.[0];
+    if (!user) return res.status(404).json({ error: 'Account not found.' });
+    if (user.email_verified !== 0) {
+      return res.json({ alreadyVerified: true });
+    }
+    const rawVerifyToken = crypto.randomBytes(32).toString('hex');
+    const hashedVerifyToken = crypto.createHash('sha256').update(rawVerifyToken).digest('hex');
+    await pool.query(
+      `UPDATE users
+          SET email_verification_token = ?,
+              email_verification_expires_at = DATE_ADD(NOW(), INTERVAL 24 HOUR)
+        WHERE id = ?`,
+      [hashedVerifyToken, user.id]
+    );
+    const verifyUrl = `${publicAppOrigin()}/verify-email?token=${encodeURIComponent(rawVerifyToken)}`;
+    await sendEmailVerificationEmail({
+      to: user.email,
+      name: user.name,
+      verifyUrl,
+    });
+    return res.json({ sent: true, emailConfigured: isEmailConfigured() });
+  } catch (error) {
+    console.error('[POST /api/auth/resend-verification]', error);
+    return res.status(500).json({ error: 'Unable to resend verification email.' });
   }
 });
 

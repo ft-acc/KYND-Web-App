@@ -95,6 +95,8 @@ export interface CreatePaymentIntentParams {
   currency: string;
   /** Your internal reference (we use the booking id). */
   merchantOrderId: string;
+  /** Optional Airwallex customer_id (used for recurring card-on-file). */
+  customerId?: string;
   /** Optional metadata persisted on the transaction for reconciliation. */
   metadata?: Record<string, unknown>;
   /** Optional URL the customer returns to after off-site auth (e.g. 3DS). */
@@ -110,7 +112,103 @@ export interface PaymentIntent {
   currency: string;
   status: string;
   merchant_order_id?: string;
+  customer_id?: string;
+  payment_consent_id?: string;
   [key: string]: unknown;
+}
+
+export interface AirwallexCustomer {
+  id: string;
+  merchant_customer_id: string;
+  email?: string;
+}
+
+export async function createAirwallexCustomer(params: {
+  merchantCustomerId: string;
+  email?: string;
+  name?: string;
+}): Promise<AirwallexCustomer> {
+  const token = await getAccessToken();
+  const body: Record<string, unknown> = {
+    request_id: randomUUID(),
+    merchant_customer_id: params.merchantCustomerId,
+  };
+  if (params.email) body.email = params.email;
+  if (params.name) {
+    const parts = params.name.trim().split(/\s+/);
+    body.first_name = parts[0] || params.name;
+    if (parts.length > 1) body.last_name = parts.slice(1).join(' ');
+  }
+  const res = await fetch(`${API_BASE}/api/v1/pa/customers/create`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.id) {
+    const message = data?.message || data?.code || `HTTP ${res.status}`;
+    throw new Error(`Failed to create Airwallex customer: ${message}`);
+  }
+  return {
+    id: String(data.id),
+    merchant_customer_id: String(data.merchant_customer_id || params.merchantCustomerId),
+    email: data.email,
+  };
+}
+
+export async function listVerifiedPaymentConsents(
+  customerId: string
+): Promise<Array<{ id: string; status: string; next_triggered_by?: string }>> {
+  const token = await getAccessToken();
+  const url = `${API_BASE}/api/v1/pa/payment_consents?customer_id=${encodeURIComponent(customerId)}&status=VERIFIED`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const message = data?.message || data?.code || `HTTP ${res.status}`;
+    throw new Error(`Failed to list Airwallex payment consents: ${message}`);
+  }
+  const items = Array.isArray(data?.items) ? data.items : [];
+  return items.map((c: any) => ({
+    id: String(c.id),
+    status: String(c.status || ''),
+    next_triggered_by: c.next_triggered_by,
+  }));
+}
+
+/**
+ * Charges a saved PaymentConsent (merchant-initiated recurring monthly charge).
+ */
+export async function confirmPaymentIntentWithConsent(params: {
+  intentId: string;
+  paymentConsentId: string;
+}): Promise<PaymentIntent> {
+  const token = await getAccessToken();
+  const res = await fetch(
+    `${API_BASE}/api/v1/pa/payment_intents/${encodeURIComponent(params.intentId)}/confirm`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        request_id: randomUUID(),
+        payment_consent_id: params.paymentConsentId,
+      }),
+    }
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.id) {
+    const message = data?.message || data?.code || `HTTP ${res.status}`;
+    throw new Error(`Failed to confirm recurring PaymentIntent: ${message}`);
+  }
+  return data as PaymentIntent;
 }
 
 /**
@@ -128,6 +226,7 @@ export async function createPaymentIntent(
     currency: params.currency,
     merchant_order_id: params.merchantOrderId,
   };
+  if (params.customerId) body.customer_id = params.customerId;
   if (params.metadata) body.metadata = params.metadata;
   if (params.returnUrl) body.return_url = params.returnUrl;
   if (params.descriptor) body.descriptor = params.descriptor;

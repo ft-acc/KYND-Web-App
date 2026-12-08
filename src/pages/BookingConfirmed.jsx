@@ -176,34 +176,18 @@ export default function BookingConfirmed() {
     : []
 
   const ProviderCard = () => {
-    const p = order.provider
-    if (!p) return null
     return (
       <div className="mx-auto max-w-sm rounded-2xl bg-white ring-1 ring-lightstone shadow-soft p-5 text-left">
-        <div className="text-[11px] font-bold text-warmgrey uppercase tracking-wide mb-3">Your Pro</div>
-        <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-full bg-lightstone overflow-hidden shrink-0">
-            {p.avatar ? (
-              <OptimizedImage
-                src={serviceImageUrl(p.avatar)}
-                alt={p.name}
-                className="w-full h-full object-cover"
-                onError={(e) => { e.target.style.display = 'none' }}
-              />
-            ) : (
-              <div className="w-full h-full grid place-items-center text-warmgrey">
-                <User className="w-7 h-7" />
-              </div>
-            )}
+        <div className="text-[11px] font-bold text-warmgrey uppercase tracking-wide mb-2">Delivery confirmed</div>
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-full bg-accent-50 text-terracotta grid place-items-center shrink-0">
+            <CheckCircle2 className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <div className="font-heading font-bold text-charcoal truncate">{p.name}</div>
-            <div className="text-sm text-warmgrey flex items-center gap-1.5 mt-0.5">
-              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-              <span>{Number(p.rating || 0).toFixed(1)}</span>
-              <span className="text-lightstone">·</span>
-              <span>Background-checked</span>
-            </div>
+            <div className="font-heading font-bold text-charcoal">Assigned to our verified Kynd Partner</div>
+            <p className="text-xs text-warmgrey mt-1 leading-relaxed">
+              We&apos;ll deliver based on your booking details and instructions. All Field Agents are vetted and background-checked.
+            </p>
           </div>
         </div>
       </div>

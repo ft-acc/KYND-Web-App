@@ -18,13 +18,24 @@ const devOrigins = [
   'http://127.0.0.1:5177',
 ];
 
+const defaultProdOrigins = [
+  'https://kyndpro.com',
+  'https://www.kyndpro.com',
+  'https://partner.kyndpro.com',
+  'https://agent.kyndpro.com',
+];
+
 const envOrigins = (process.env.ALLOWED_ORIGINS || '')
   .split(',')
   .map((o) => o.trim())
   .filter(Boolean);
 
 const allowedOrigins = Array.from(
-  new Set(process.env.NODE_ENV === 'production' ? envOrigins : [...devOrigins, ...envOrigins])
+  new Set(
+    process.env.NODE_ENV === 'production'
+      ? [...defaultProdOrigins, ...envOrigins]
+      : [...devOrigins, ...defaultProdOrigins, ...envOrigins]
+  )
 );
 
 // Outside production, accept any loopback origin: Vite hops ports when one is

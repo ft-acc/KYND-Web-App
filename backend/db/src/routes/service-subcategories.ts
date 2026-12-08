@@ -36,6 +36,7 @@ router.post('/', async (req, res) => {
       title: body.title.trim(),
       image: body.image || null,
       sortOrder: Number(body.sortOrder) || 0,
+      bundleDiscountPct: body.bundleDiscountPct !== undefined ? Number(body.bundleDiscountPct) : 15,
       serviceIds: Array.isArray(body.serviceIds) ? body.serviceIds.map(String) : [],
     });
 

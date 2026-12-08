@@ -13,6 +13,7 @@ type HelpMoment = {
   title: string;
   image: string | null;
   sortOrder: number;
+  bundleDiscountPct?: number;
   tags: string[];
 };
 
@@ -29,6 +30,7 @@ const defaultForm = {
   title: "",
   image: "",
   sortOrder: "0",
+  bundleDiscountPct: "15",
   serviceIds: [] as string[],
 };
 
@@ -143,6 +145,7 @@ export default function ServiceSubcategoriesPage() {
         title: detail.title ?? "",
         image: detail.image ?? "",
         sortOrder: String(detail.sortOrder ?? 0),
+        bundleDiscountPct: String(detail.bundleDiscountPct ?? 15),
         serviceIds: (detail.services ?? []).map((s: any) => String(s.id)),
       });
       setShowModal(true);
@@ -177,6 +180,7 @@ export default function ServiceSubcategoriesPage() {
       title: form.title.trim(),
       image: form.image || null,
       sortOrder: Number(form.sortOrder) || 0,
+      bundleDiscountPct: Math.max(0, Math.min(50, Number(form.bundleDiscountPct) || 0)),
       serviceIds: form.serviceIds,
     };
 
@@ -456,7 +460,7 @@ export default function ServiceSubcategoriesPage() {
                     className={inputCls}
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-3 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-warmgrey mb-1.5">Slug</label>
                     <input
@@ -473,6 +477,17 @@ export default function ServiceSubcategoriesPage() {
                       type="number"
                       value={form.sortOrder}
                       onChange={(e) => setForm((p) => ({ ...p, sortOrder: e.target.value }))}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-warmgrey mb-1.5">Bundle discount % (3+)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={50}
+                      value={form.bundleDiscountPct}
+                      onChange={(e) => setForm((p) => ({ ...p, bundleDiscountPct: e.target.value }))}
                       className={inputCls}
                     />
                   </div>

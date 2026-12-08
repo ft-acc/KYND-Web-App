@@ -14,6 +14,7 @@ import { canonicalSkillTags, providerSupportsServices, skillRequirementsForJob, 
 import { handleBookingAssignment } from '../lib/bookingAssignment';
 import { topUpOccurrences } from '../lib/occurrences';
 import { recordVendorCompletion, VendorPricingError } from '../lib/vendorFinance';
+import { awardReferralRewardOnCompletion } from '../lib/referrals';
 import { claimLockedVendorOffer, lockVendorOffer } from '../lib/vendorOffers';
 
 const router = Router();
@@ -2269,6 +2270,8 @@ router.patch(mktPaths('/status'), async (req, res) => {
       }
     }
     await db.commit();
+
+    await awardReferralRewardOnCompletion(Number(locked.id), pool);
 
     if (locked.occurrence_id) {
       await topUpOccurrences(Number(locked.id)).catch((err) => console.error('[vendor mkt complete] top-up failed', err));

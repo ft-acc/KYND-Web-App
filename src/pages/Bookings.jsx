@@ -42,7 +42,7 @@ const arrivalTime = (b) => fmtTime(new Date(b.placedAt).getTime() + 15 * 60 * 10
 // Who cancelled, from the customer's point of view.
 const cancelledByLabel = (by) => {
   if (by === 'customer') return 'Cancelled by you'
-  if (by === 'admin') return 'Cancelled by Helpr support'
+  if (by === 'admin') return 'Cancelled by Kynd support'
   if (by === 'provider') return 'Cancelled by the partner'
   return 'Cancelled'
 }
@@ -214,10 +214,10 @@ function UpcomingCard({ booking }) {
       : fmtDay(booking.scheduledAt || booking.placedAt)
 
   const subtitle = isInstant
-    ? `${providerName} · Arriving by ${arrivalTime(booking)} · S$${booking.total}`
+    ? `Kynd Partner · Arriving by ${arrivalTime(booking)} · S$${booking.total}`
     : isRecurring
-      ? `${providerName} · Next: ${fmtNext(nextOccurrenceAt(booking))} · S$${booking.total}/visit`
-      : `${providerName} · ${fmtTime(booking.scheduledAt)} · S$${booking.total}`
+      ? `Kynd Partner · Next: ${fmtNext(nextOccurrenceAt(booking))} · S$${booking.total}/visit`
+      : `Kynd Partner · ${fmtTime(booking.scheduledAt)} · S$${booking.total}`
 
   const [showReschedule, setShowReschedule] = useState(false)
   const [newAt, setNewAt] = useState('')

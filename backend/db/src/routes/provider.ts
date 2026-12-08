@@ -7,6 +7,7 @@ import { sgtDateTime } from '../lib/sgt';
 import type { PoolConnection } from 'mysql2/promise';
 import { recordVendorCompletion, VendorPricingError } from '../lib/vendorFinance';
 import { isAllowedBookingStatusTransition } from '../lib/bookingStatus';
+import { awardReferralRewardOnCompletion } from '../lib/referrals';
 
 const router = Router();
 
@@ -318,6 +319,10 @@ router.put('/bookings/:id', async (req, res) => {
       return res.status(409).json({ error: message });
     }
     await db.commit();
+
+    if (status === 'completed') {
+      await awardReferralRewardOnCompletion(Number(req.params.id), pool);
+    }
 
     return res.status(200).json({ success: true, status });
   } catch (error) {

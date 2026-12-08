@@ -250,6 +250,25 @@ export default function Login() {
             Sign up
           </Link>
         </p>
+
+        {role === 'customer' && (
+          <p className="mt-4 pt-4 border-t border-lightstone/70 text-center text-[11px] text-warmgrey">
+            Kynd Partner or Field Agent?{' '}
+            <a
+              href={import.meta.env.VITE_PARTNER_PORTAL_URL || '/login?role=vendor'}
+              className="font-medium text-charcoal/80 hover:text-terracotta underline underline-offset-2 transition"
+            >
+              Partner Portal
+            </a>
+            {' · '}
+            <a
+              href={import.meta.env.VITE_AGENT_PORTAL_URL || '/login?role=provider'}
+              className="font-medium text-charcoal/80 hover:text-terracotta underline underline-offset-2 transition"
+            >
+              Field Agent Portal
+            </a>
+          </p>
+        )}
       </AuthShell>
       <BottomNav />
     </>

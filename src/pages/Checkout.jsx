@@ -8,6 +8,7 @@ import { API_BASE, apiFetch, appUrl } from '../lib/api'
 import { useLastBookingDetails, rememberedPayment } from '../lib/lastBooking'
 import { saveLastOrder } from '../lib/lastOrder'
 import { formatSingaporePhoneInput, isValidSingaporePhone } from '../lib/phone'
+import { pickBestOffer } from '../lib/offers'
 
 const PAY_METHODS = [
   { id: 'card', label: 'Card', icon: CreditCard },
@@ -27,7 +28,7 @@ const NOTES_MAX = 500
 
 export default function Checkout() {
   const { items: cartItems, clear } = useCart()
-  const { addBooking } = useBookings()
+  const { addBooking, bookings } = useBookings()
   const { token, user } = useAuth()
   const { state, pathname } = useLocation()
   const navigate = useNavigate()
@@ -42,6 +43,8 @@ export default function Checkout() {
   const [pay, setPay] = useState('card')
   const [submitting, setSubmitting] = useState(false)
   const [payError, setPayError] = useState(null)
+  const [resendingVerify, setResendingVerify] = useState(false)
+  const [verifySentMsg, setVerifySentMsg] = useState('')
   const [serverQuote, setServerQuote] = useState(null)
   const [quoteLoading, setQuoteLoading] = useState(false)
   const [quoteRetry, setQuoteRetry] = useState(0)
@@ -67,7 +70,17 @@ export default function Checkout() {
       ? draft.items
       : cartItems
   const subtotal = items.reduce((sum, it) => sum + Number(it.priceFrom || 0) * Number(it.qty || 1), 0)
-  const activeOffer = state?.offer || draft.offer || null
+  const hasBooked = Array.isArray(bookings) && bookings.some(b => b.status !== 'cancelled')
+  const explicitOffer = state?.offer || draft.offer || null
+  const autoOffer = !explicitOffer
+    ? pickBestOffer({
+        subtotal,
+        selectedServiceCount: items.length,
+        hasBooked,
+        referralCreditCount: user?.availableReferralCredits || 0,
+      })
+    : null
+  const activeOffer = explicitOffer || autoOffer
   const schedule = state?.schedule || draft.schedule || 'scheduled'
   const scheduledAt = state?.scheduledAt || draft.scheduledAt || ''
   const cadence = state?.cadence || draft.cadence || 'weekly'
@@ -88,6 +101,7 @@ export default function Checkout() {
     items,
     addOns: state?.addOns || [],
     schedule,
+    recurrence: recurrence || null,
     scheduledAt: scheduledAt || null,
     offer: activeOffer,
     referralCode: state?.referralCode || null,
@@ -360,12 +374,23 @@ export default function Checkout() {
         enabledElements: ['payments'],
       })
 
-      payments.redirectToCheckout({
+      const checkoutOptions = {
         intent_id: data.id,
         client_secret: data.clientSecret,
         currency: data.currency,
         country_code: 'SG',
-      })
+      }
+      if (data.recurring && data.airwallexCustomerId) {
+        checkoutOptions.mode = 'recurring'
+        checkoutOptions.recurringOptions = {
+          card: {
+            next_triggered_by: 'merchant',
+            merchant_trigger_reason: 'scheduled',
+            currency: data.currency,
+          },
+        }
+      }
+      payments.redirectToCheckout(checkoutOptions)
     } catch (error) {
       console.error('Payment init error:', error)
       alert(error.message || 'Could not start payment. Please try again.')
@@ -374,12 +399,14 @@ export default function Checkout() {
   }
 
   const sgt = { timeZone: 'Asia/Singapore' }
+  const MAX_CASH_TOTAL = 250
   const isRecurring = schedule === 'recurring'
+  const cashBlockedByCap = !isRecurring && Number(displayTotal) > MAX_CASH_TOTAL
   useEffect(() => {
-    if (isRecurring && pay === 'cod') setPay('card')
-  }, [isRecurring, pay])
+    if ((isRecurring || cashBlockedByCap) && pay === 'cod') setPay('card')
+  }, [isRecurring, cashBlockedByCap, pay])
 
-  const visiblePayMethods = isRecurring
+  const visiblePayMethods = (isRecurring || cashBlockedByCap)
     ? PAY_METHODS.filter(p => p.id !== 'cod')
     : PAY_METHODS
 
@@ -400,6 +427,41 @@ export default function Checkout() {
           <span className="text-charcoal">Checkout</span>
         </nav>
         <h1 className="font-heading text-3xl md:text-4xl font-extrabold text-charcoal">Checkout</h1>
+
+        {user && user.emailVerified === false && (
+          <div className="mt-5 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="font-semibold">Please confirm your email address before booking</div>
+              <p className="text-xs text-amber-900 mt-0.5">
+                We sent a confirmation link to <strong>{user.email}</strong>. Click it to unlock checkout.
+              </p>
+              {verifySentMsg && <p className="text-xs font-semibold text-sage mt-1">{verifySentMsg}</p>}
+            </div>
+            <button
+              type="button"
+              disabled={resendingVerify}
+              onClick={async () => {
+                setResendingVerify(true)
+                setVerifySentMsg('')
+                try {
+                  const res = await apiFetch(`${API_BASE}/auth/resend-verification`, {
+                    method: 'POST',
+                    credentials: 'include',
+                  })
+                  const d = await res.json().catch(() => ({}))
+                  setVerifySentMsg(res.ok ? 'Verification link resent — check your inbox.' : (d.error || 'Could not resend email.'))
+                } catch {
+                  setVerifySentMsg('Could not resend email.')
+                } finally {
+                  setResendingVerify(false)
+                }
+              }}
+              className="rounded-full bg-charcoal hover:bg-terracotta text-white text-xs font-semibold px-4 py-2 transition disabled:opacity-60"
+            >
+              {resendingVerify ? 'Sending…' : 'Resend confirmation email'}
+            </button>
+          </div>
+        )}
 
         <form onSubmit={submit} className="mt-8 grid lg:grid-cols-[1fr_360px] gap-8">
           <div className="space-y-6">
@@ -487,7 +549,15 @@ export default function Checkout() {
                 <div className="mt-3 rounded-xl border border-terracotta/30 bg-accent-50/70 p-3 text-xs text-charcoal space-y-1">
                   <div className="font-semibold text-charcoal">Billed monthly in advance</div>
                   <p className="text-warmgrey leading-relaxed">
-                    Recurring plans are collected <strong className="text-charcoal">monthly in advance</strong> by card. Cash after service is available for one-time bookings only.
+                    Recurring plans are charged <strong className="text-charcoal">monthly on the same date and time</strong> by card at your exact checkout amount. Cash after service is available for one-time bookings up to S${MAX_CASH_TOTAL} only.
+                  </p>
+                </div>
+              )}
+              {cashBlockedByCap && (
+                <div className="mt-3 rounded-xl border border-terracotta/30 bg-accent-50/70 p-3 text-xs text-charcoal space-y-1">
+                  <div className="font-semibold text-charcoal">Card payment required</div>
+                  <p className="text-warmgrey leading-relaxed">
+                    Cash after service is available for one-time orders up to <strong className="text-charcoal">S${MAX_CASH_TOTAL}</strong>. Please complete this order by card.
                   </p>
                 </div>
               )}
@@ -519,6 +589,14 @@ export default function Checkout() {
                 ))}
               </ul>
               <div className="mt-4 pt-4 border-t text-xs text-warmgrey">{scheduleLabel}</div>
+              {pricedQuote?.discount > 0 && (
+                <div className="mt-2 flex items-center justify-between text-xs font-semibold text-sage">
+                  <span>
+                    Discount{autoOffer ? ' (Best deal auto-applied)' : ''}
+                  </span>
+                  <span>-S${Number(pricedQuote.discount).toFixed(2)}</span>
+                </div>
+              )}
               <div className="mt-3 flex justify-between font-bold text-charcoal">
                 <span>Total</span><span>{quoteLoading ? 'Updating…' : `S$${displayTotal.toFixed(2)}`}</span>
               </div>

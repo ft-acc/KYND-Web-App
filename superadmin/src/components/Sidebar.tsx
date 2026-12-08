@@ -36,7 +36,7 @@ const navItems = [
   { label: "Add-ons", href: "/addons", icon: PackagePlus },
   { label: "Help moments", href: "/help-moments", icon: HeartHandshake },
   { label: "Field Agents", href: "/pro", icon: Wrench },
-  { label: "Partners / Service Providers", href: "/vendors", icon: Handshake },
+  { label: "Partners", href: "/vendors", icon: Handshake },
   { label: "Analytics", href: "/analytics", icon: BarChart2 },
   { label: "Serviceable City", href: "/city-services", icon: Building2 },
   { label: "Pages CMS", href: "/pages", icon: FileText },
