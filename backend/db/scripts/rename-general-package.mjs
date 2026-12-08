@@ -82,7 +82,7 @@ try {
       await pool.query(
         `UPDATE catalog_services
             SET description = CASE WHEN ? THEN ? ELSE description END,
-                image = CASE WHEN ? THEN '/images/foot-massage.png' ELSE image END
+                image = CASE WHEN ? THEN '/images/foot-massage.jpg' ELSE image END
           WHERE id = ?`,
         [needsDesc ? 1 : 0, footDesc, needsImg ? 1 : 0, row.id]
       );
