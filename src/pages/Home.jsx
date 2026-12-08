@@ -2,6 +2,7 @@ import { useRef, useState, useEffect } from 'react'
 import Hero from '../components/home/Hero'
 import Services from '../components/home/Services'
 import Seo from '../components/Seo'
+import OptimizedImage from '../components/OptimizedImage'
 import { organizationSchema } from '../lib/schema'
 import { DEFAULT_DESCRIPTION } from '../lib/site'
 // import Stats from '../components/home/Stats'
@@ -150,7 +151,7 @@ function StandardsCarousel() {
 
                   <div className="relative order-1 md:order-2">
                     <div className="relative rounded-[2rem] overflow-hidden shadow-soft aspect-[4/3] md:aspect-square">
-                      <img
+                      <OptimizedImage
                         src={peopleImage(slide.image)}
                         alt={slide.alt}
                         className="w-full h-full object-cover"

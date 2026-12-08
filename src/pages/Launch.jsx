@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import OptimizedImage from '../components/OptimizedImage'
 import {
   Mail,
   Phone,
@@ -215,7 +216,7 @@ function MomentCard({ card }) {
     <article className="flex flex-col rounded-3xl bg-white border border-lightstone overflow-hidden">
       <div className="relative aspect-[4/3] bg-warmlinen grid place-items-center">
         {src ? (
-          <img
+          <OptimizedImage
             src={src}
             alt={card.title}
             loading="lazy"
@@ -336,7 +337,7 @@ export default function Launch() {
               </div>
             ) : (
               <>
-                <img
+                <OptimizedImage
                   src={HERO_PHOTO}
                   alt="A parent and child caring for a plant together"
                   onError={() => setHeroFailed(true)}

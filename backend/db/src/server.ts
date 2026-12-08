@@ -47,7 +47,14 @@ app.use(express.json({
 // image URLs against this origin with `/api` stripped. Files committed under
 // public/images win; names that miss on disk fall through to the `images`
 // table, where admin uploads are stored.
-app.use(express.static(path.join(projectRoot, 'public'), { fallthrough: true }));
+app.use(express.static(path.join(projectRoot, 'public'), {
+  fallthrough: true,
+  setHeaders: (res, filePath) => {
+    if (filePath.toLowerCase().endsWith('.avif')) {
+      res.setHeader('Content-Type', 'image/avif');
+    }
+  },
+}));
 app.get('/images/:name', serveStoredImage);
 
 app.get('/health', (_req, res) => res.json({ ok: true }));

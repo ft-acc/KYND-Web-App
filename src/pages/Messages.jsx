@@ -4,6 +4,7 @@ import { MessageCircle, Clock, ChevronRight, Loader2, Lock } from 'lucide-react'
 import { API_BASE, serviceImageUrl } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import PageHero from '../components/PageHero'
+import OptimizedImage from '../components/OptimizedImage'
 
 const SGT = { timeZone: 'Asia/Singapore' }
 const fmtTime = (d) => new Date(d).toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit', ...SGT })
@@ -168,7 +169,7 @@ export default function Messages() {
                     {/* Partner avatar */}
                     <div className="w-12 h-12 rounded-full bg-warmlinen flex items-center justify-center flex-shrink-0 overflow-hidden">
                       {partnerImage ? (
-                        <img
+                        <OptimizedImage
                           src={serviceImageUrl(partnerImage)}
                           alt={partnerName}
                           className="w-full h-full object-cover"

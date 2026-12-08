@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { cities } from '../data/cities'
 import { staticAssetUrl } from '../lib/api'
+import OptimizedImage from './OptimizedImage'
 
 /* Each city card first tries the local file at /images/cities/<slug>.webp
    so you can override any photo by simply dropping a file there.
@@ -30,7 +31,7 @@ function CityCard({ city }) {
       <div className="absolute inset-0 bg-gradient-to-br from-accent-700 via-accent-600 to-accent-800" />
 
       {!errored && (
-        <img
+        <OptimizedImage
           src={src}
           alt={city.name}
           loading="lazy"

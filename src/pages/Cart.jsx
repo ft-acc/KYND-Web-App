@@ -5,6 +5,7 @@ import { useCart } from '../context/CartContext'
 import { useServices } from '../context/ServicesContext'
 import { iconForService } from '../lib/serviceIcon'
 import DateTimePicker from '../components/DateTimePicker'
+import OptimizedImage from '../components/OptimizedImage'
 
 const CUSTOM_UNIT_DAYS = { day: 1, week: 7, month: 30 }
 
@@ -33,7 +34,7 @@ function CartItemImage({ name, img }) {
   const Icon = iconForService(name)
   if (showImage) {
     return (
-      <img
+      <OptimizedImage
         src={img}
         alt={name}
         onError={() => setImgFailed(true)}
