@@ -31,6 +31,7 @@ import {
 } from '../lib/paymentVerification';
 import { loadCheckoutSnapshot } from '../lib/paymentCheckouts';
 import {
+  isEmailConfigured,
   publicAppOrigin,
   sendBookingConfirmationEmail,
   sendCustomQuoteReadyEmail,
@@ -282,18 +283,20 @@ router.post('/', requireCustomerSession, async (req, res) => {
     const session = req.session;
     if (!session) return res.status(401).json({ error: 'Authentication required.' });
     const userId = session.id;
-    try {
-      const [uRows]: any = await pool.query(
-        'SELECT email_verified FROM users WHERE id = ? LIMIT 1',
-        [userId]
-      );
-      if (uRows?.[0] && uRows[0].email_verified === 0) {
-        return res.status(403).json({
-          error: 'Please confirm your email address before placing a booking. Check your inbox for the verification link.',
-          code: 'EMAIL_NOT_VERIFIED',
-        });
-      }
-    } catch { /* pre-migration fallback */ }
+    if (isEmailConfigured()) {
+      try {
+        const [uRows]: any = await pool.query(
+          'SELECT email_verified FROM users WHERE id = ? LIMIT 1',
+          [userId]
+        );
+        if (uRows?.[0] && uRows[0].email_verified === 0) {
+          return res.status(403).json({
+            error: 'Please confirm your email address before placing a booking. Check your inbox for the verification link.',
+            code: 'EMAIL_NOT_VERIFIED',
+          });
+        }
+      } catch { /* pre-migration fallback */ }
+    }
     const requestedPaymentIntentId = typeof paymentIntentId === 'string'
       ? paymentIntentId.trim()
       : null;

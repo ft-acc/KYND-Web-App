@@ -1,11 +1,11 @@
 import { useState, useEffect, useRef } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { CreditCard, Banknote, ShieldCheck } from 'lucide-react'
+import { CreditCard, Banknote, ShieldCheck, User, Info } from 'lucide-react'
 import { useCart } from '../context/CartContext'
 import { useBookings } from '../context/BookingsContext'
 import { useAuth } from '../context/AuthContext'
 import { API_BASE, apiFetch, appUrl } from '../lib/api'
-import { useLastBookingDetails, rememberedPayment } from '../lib/lastBooking'
+import { usePrefillDetails, rememberedPayment } from '../lib/lastBooking'
 import { saveLastOrder } from '../lib/lastOrder'
 import { formatSingaporePhoneInput, isValidSingaporePhone } from '../lib/phone'
 import { pickBestOffer } from '../lib/offers'
@@ -49,10 +49,11 @@ export default function Checkout() {
   const [quoteLoading, setQuoteLoading] = useState(false)
   const [quoteRetry, setQuoteRetry] = useState(0)
 
-  // A returning customer's details, from their most recent booking.
-  const lastContact = useLastBookingDetails()
-  const [autofilled, setAutofilled] = useState(false)
+  // A returning customer's details — saved profile first, else most recent booking.
+  const prefill = usePrefillDetails()
+  const [autofilled, setAutofilled] = useState(null)
   const prefilled = useRef(false)
+  const addressPrefilled = useRef(false)
   const restoredCheckoutDraft = useRef(null)
   if (restoredCheckoutDraft.current === null) {
     try {
@@ -142,40 +143,41 @@ export default function Checkout() {
   }, [items.length, token, quoteKey, quoteRetry])
 
   useEffect(() => {
-    if (!lastContact || prefilled.current) return
-    // Only latch once there was a real booking to copy from, so a list that
-    // arrives late still gets its chance. Every write below is a no-op unless
-    // the field is untouched, which keeps this safe to re-run.
-    if (lastContact.isReturning) prefilled.current = true
-    setName(prev => prev || lastContact.name || '')
-    setPhone(prev => prev || lastContact.phone || '')
-    setAddress(prev => prev || lastContact.address || '')
-    setPincode(prev => prev || lastContact.pincode || '')
-    const remembered = rememberedPayment(lastContact.payment, PAY_METHODS.map(p => p.id))
+    prefilled.current = false
+    addressPrefilled.current = false
+  }, [user?.id])
+
+  useEffect(() => {
+    if (!prefill || prefilled.current) return
+    prefilled.current = true
+    setName(prev => prev || prefill.name || '')
+    setPhone(prev => (prev && prev !== '+65' ? prev : (prefill.phone ? formatSingaporePhoneInput(prefill.phone) : prev)))
+    setAddress(prev => prev || prefill.address || '')
+    setPincode(prev => prev || prefill.pincode || '')
+    const remembered = rememberedPayment(prefill.payment, PAY_METHODS.map(p => p.id))
     if (remembered) setPay(prev => (prev === 'card' ? remembered : prev))
-    if (lastContact.isReturning && lastContact.address) setAutofilled(true)
-  }, [lastContact])
+    if (prefill.source && prefill.address) setAutofilled(prefill.source)
+  }, [prefill])
 
   // City and area wait for the city list: restoring an area that is not in the
   // dropdown would leave the select blank while the state still held a value.
-  const addressPrefilled = useRef(false)
   useEffect(() => {
-    if (!lastContact?.city || addressPrefilled.current || cities.length === 0) return
-    const match = cities.find(c => c.name.toLowerCase() === lastContact.city.toLowerCase())
+    if (!prefill?.city || addressPrefilled.current || cities.length === 0) return
+    const match = cities.find(c => c.name.toLowerCase() === prefill.city.toLowerCase())
     if (!match) return
     addressPrefilled.current = true
     setCity(match.name)
-    if (lastContact.area && (match.areas || []).includes(lastContact.area)) {
-      setSelectedArea(prev => prev || lastContact.area)
+    if (prefill.area && (match.areas || []).includes(prefill.area)) {
+      setSelectedArea(prev => prev || prefill.area)
     }
-  }, [lastContact, cities])
+  }, [prefill, cities])
 
   // Booking for somewhere else: drop the remembered address, keep name and phone.
   const clearAddress = () => {
     setAddress('')
     setSelectedArea('')
     setPincode('')
-    setAutofilled(false)
+    setAutofilled(null)
   }
 
   // Fetch cities from API
@@ -289,17 +291,21 @@ export default function Checkout() {
     return next
   }
 
+  const saveDraftAndSignIn = () => {
+    try {
+      sessionStorage.setItem('kynd.checkoutDraft', JSON.stringify({
+        name, phone, address, city, selectedArea, pincode, notes, pay,
+        schedule, scheduledAt, cadence, recurrence,
+        items, offer: activeOffer,
+      }))
+    } catch {}
+    navigate('/login', { state: { from: pathname } })
+  }
+
   const submit = async (e) => {
     e.preventDefault()
     if (!token) {
-      try {
-        sessionStorage.setItem('kynd.checkoutDraft', JSON.stringify({
-          name, phone, address, city, selectedArea, pincode, notes, pay,
-          schedule, scheduledAt, cadence, recurrence,
-          items, offer: activeOffer,
-        }))
-      } catch {}
-      navigate('/login', { state: { from: pathname } })
+      saveDraftAndSignIn()
       return
     }
     if (!quoteMatchesCurrent || quoteLoading || !pricedQuote) {
@@ -416,6 +422,10 @@ export default function Checkout() {
       ? `Scheduled${scheduledAt ? ` for ${new Date(scheduledAt).toLocaleString('en-SG', sgt)}` : ''}`
       : `Recurring (${cadence})`
 
+  const hasWellnessItem = items.some((it) =>
+    /wellness|massage/i.test(`${it.category || ''} ${it.subcategory || ''} ${it.name || ''}`)
+  )
+
   return (
     <section className="pt-32 md:pt-36 pb-16">
       <div className="max-w-5xl mx-auto px-6">
@@ -427,6 +437,34 @@ export default function Checkout() {
           <span className="text-charcoal">Checkout</span>
         </nav>
         <h1 className="font-heading text-3xl md:text-4xl font-extrabold text-charcoal">Checkout</h1>
+
+        {!token && (
+          <div className="mt-5 rounded-2xl border border-terracotta/30 bg-accent-50/80 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-charcoal">Already have an account?</div>
+              <p className="text-xs text-warmgrey mt-0.5">
+                Sign in to auto-fill your saved details and keep your booking ready.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={saveDraftAndSignIn}
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-terracotta hover:bg-charcoal text-white text-xs font-semibold px-4 py-2 transition"
+            >
+              <User className="w-3.5 h-3.5" />
+              Sign in
+            </button>
+          </div>
+        )}
+
+        {hasWellnessItem && (
+          <div className="mt-5 rounded-2xl border border-terracotta/30 bg-warmlinen p-4 flex items-start gap-3">
+            <Info className="w-4 h-4 text-terracotta shrink-0 mt-0.5" />
+            <div className="text-xs text-charcoal leading-relaxed">
+              <span className="font-bold">Women-only service:</span> Wellness @ Home treatments are exclusively for female clients and delivered by female therapists.
+            </div>
+          </div>
+        )}
 
         {user && user.emailVerified === false && (
           <div className="mt-5 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 flex flex-wrap items-center justify-between gap-3">
@@ -487,7 +525,7 @@ export default function Checkout() {
               <h2 className="font-heading font-bold text-charcoal">Service address</h2>
               {autofilled && (
                 <p className="mt-1 text-xs text-warmgrey">
-                  Filled in from your last booking.{' '}
+                  Filled in from your {autofilled === 'saved' ? 'saved details' : 'last booking'}.{' '}
                   <button type="button" onClick={clearAddress} className="font-semibold text-terracotta hover:underline">
                     Use a different address
                   </button>

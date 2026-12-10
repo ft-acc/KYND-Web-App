@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { ChevronDown, ChevronRight, User, LogOut, ShoppingBag as Package, UserCircle, Bell, ShieldCheck, Building2, Briefcase } from 'lucide-react'
+import { ChevronDown, ChevronRight, User, LogOut, ShoppingBag as Package, UserCircle, Bell, ShieldCheck } from 'lucide-react'
 // import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
 import { API_BASE } from '../lib/api'
@@ -33,18 +33,16 @@ function AuthButton({ compact = false }) {
   if (!isAuthenticated) {
     return (
       <div ref={containerRef} className="relative" onMouseEnter={onEnter} onMouseLeave={onLeave}>
-        <button
-          type="button"
-          aria-label="Sign in"
-          aria-expanded={open}
-          onClick={() => setOpen(o => !o)}
+        <Link
+          to="/login"
+          aria-label="Customer login"
           className={`inline-flex items-center justify-center rounded-full bg-terracotta hover:bg-charcoal text-white transition ${compact ? 'w-9 h-9' : 'w-10 h-10'}`}
         >
           <User className="w-[18px] h-[18px]" strokeWidth={2} />
-        </button>
+        </Link>
         {open && (
           <div className="absolute right-0 top-full pt-3 z-30">
-            <div className="bg-white rounded-2xl shadow-[0_25px_50px_-12px_rgba(74,46,31,0.25)] ring-1 ring-black/5 p-2 min-w-[220px] space-y-0.5">
+            <div className="bg-white rounded-2xl shadow-[0_25px_50px_-12px_rgba(74,46,31,0.25)] ring-1 ring-black/5 p-2 min-w-[210px] space-y-0.5">
               <Link
                 to="/login"
                 onClick={() => setOpen(false)}
@@ -56,32 +54,6 @@ function AuthButton({ compact = false }) {
                 <span className="min-w-0">
                   <span className="block text-sm font-semibold text-charcoal group-hover:text-terracotta leading-tight transition">Customer login</span>
                   <span className="block text-[11px] text-warmgrey leading-tight mt-0.5">Book &amp; manage services</span>
-                </span>
-              </Link>
-              <Link
-                to="/login?role=vendor"
-                onClick={() => setOpen(false)}
-                className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-accent-50 group transition"
-              >
-                <span className="w-8 h-8 rounded-lg bg-warmlinen grid place-items-center shrink-0 text-terracotta">
-                  <Building2 className="w-4 h-4" />
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-sm font-semibold text-charcoal group-hover:text-terracotta leading-tight transition">Vendor login</span>
-                  <span className="block text-[11px] text-warmgrey leading-tight mt-0.5">Partner dashboard</span>
-                </span>
-              </Link>
-              <Link
-                to="/login?role=provider"
-                onClick={() => setOpen(false)}
-                className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-accent-50 group transition"
-              >
-                <span className="w-8 h-8 rounded-lg bg-warmlinen grid place-items-center shrink-0 text-terracotta">
-                  <Briefcase className="w-4 h-4" />
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-sm font-semibold text-charcoal group-hover:text-terracotta leading-tight transition">Kynd Professional</span>
-                  <span className="block text-[11px] text-warmgrey leading-tight mt-0.5">Professional portal</span>
                 </span>
               </Link>
             </div>

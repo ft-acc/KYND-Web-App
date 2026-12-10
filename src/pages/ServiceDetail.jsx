@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useParams, Link, Navigate, useNavigate, useLocation } from 'react-router-dom'
-import { Check, X, ChevronLeft, ChevronRight, Heart, Star, ShieldCheck, ChevronUp, ChevronDown, CreditCard, Banknote, Tag } from 'lucide-react'
+import { Check, X, ChevronLeft, ChevronRight, Heart, Star, ShieldCheck, ChevronUp, ChevronDown, CreditCard, Banknote, Tag, User, Info } from 'lucide-react'
 import { useServices } from '../context/ServicesContext'
 import { useBookings } from '../context/BookingsContext'
 import { useAuth } from '../context/AuthContext'
@@ -263,7 +263,14 @@ const AddonToggle = ({ checked, onChange }) => (
 )
 
 /* ---------- Offer selector modal ---------- */
-const OfferModal = ({ open, onClose, subtotal, selectedServicesCount, hasBooked, selectedOffer, onSelect, onClear }) => {
+const offerUnavailableReason = (offerId) => {
+  if (offerId === 'bundle') return 'Add 3 or more services to use this offer.'
+  if (offerId === 'referral_credit') return 'Earn S$10 credit when a referred friend completes their first booking.'
+  if (offerId === 'first') return 'Available for your first booking only.'
+  return 'This offer is not eligible for your current booking.'
+}
+
+const OfferModal = ({ open, onClose, subtotal, selectedServicesCount, hasBooked, referralCreditCount = 0, selectedOffer, onSelect, onClear }) => {
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={onClose}>
@@ -284,13 +291,13 @@ const OfferModal = ({ open, onClose, subtotal, selectedServicesCount, hasBooked,
           {(() => {
             const visibleOffers = OFFERS.filter((offer) => offer.id !== 'refer' && (offer.id !== 'first' || !hasBooked))
             const bestOfferId = visibleOffers.reduce((best, offer) => {
-              const app = offerIsApplicable(offer, selectedServicesCount, hasBooked)
+              const app = offerIsApplicable(offer, selectedServicesCount, hasBooked, referralCreditCount)
               if (!app) return best
               const disc = computeDiscount(offer, subtotal, selectedServicesCount)
               return disc > best.disc ? { id: offer.id, disc } : best
             }, { id: null, disc: 0 }).id
             return visibleOffers.map((offer) => {
-              const applicable = offerIsApplicable(offer, selectedServicesCount, hasBooked)
+              const applicable = offerIsApplicable(offer, selectedServicesCount, hasBooked, referralCreditCount)
               const discount = applicable ? computeDiscount(offer, subtotal, selectedServicesCount) : 0
               const selected = selectedOffer?.id === offer.id
               const isBest = applicable && offer.id === bestOfferId
@@ -323,7 +330,7 @@ const OfferModal = ({ open, onClose, subtotal, selectedServicesCount, hasBooked,
                       <h4 className="mt-2 font-semibold text-charcoal text-sm">{offer.title}</h4>
                       <p className="text-xs text-warmgrey">{offer.subtitle}</p>
                       {!applicable && (
-                        <p className="text-xs text-red-600 mt-1">Add 3 or more services to use this offer.</p>
+                        <p className="text-xs text-red-600 mt-1">{offerUnavailableReason(offer.id)}</p>
                       )}
                     </div>
                     <div className="shrink-0 text-right">
@@ -433,7 +440,7 @@ const BookingBar = ({ price, discount, submitting, quoteLoading = false, quoteFa
 }
 
 /* ---------- Full-width hero ---------- */
-const ServiceHero = ({ svc, title }) => {
+const ServiceHero = ({ svc, title, isAuthenticated, onSignIn }) => {
   const HeroIcon = iconForService(svc.name)
   const [liked, setLiked] = useState(false)
 
@@ -474,13 +481,25 @@ const ServiceHero = ({ svc, title }) => {
           >
             <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" strokeWidth={2} />
           </Link>
-          <button
-            onClick={() => setLiked(!liked)}
-            className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full grid place-items-center shadow-soft transition ${liked ? 'bg-terracotta text-white' : 'bg-white/90 text-charcoal hover:bg-white'}`}
-            aria-label={liked ? 'Remove from favorites' : 'Add to favorites'}
-          >
-            <Heart className={`w-5 h-5 sm:w-6 sm:h-6 ${liked ? 'fill-current' : ''}`} strokeWidth={2} />
-          </button>
+          <div className="flex items-center gap-2">
+            {!isAuthenticated && onSignIn && (
+              <button
+                type="button"
+                onClick={onSignIn}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/95 hover:bg-white text-charcoal text-xs sm:text-sm font-semibold px-3.5 py-2 shadow-soft transition"
+              >
+                <User className="w-3.5 h-3.5 text-terracotta" />
+                Sign in
+              </button>
+            )}
+            <button
+              onClick={() => setLiked(!liked)}
+              className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full grid place-items-center shadow-soft transition ${liked ? 'bg-terracotta text-white' : 'bg-white/90 text-charcoal hover:bg-white'}`}
+              aria-label={liked ? 'Remove from favorites' : 'Add to favorites'}
+            >
+              <Heart className={`w-5 h-5 sm:w-6 sm:h-6 ${liked ? 'fill-current' : ''}`} strokeWidth={2} />
+            </button>
+          </div>
         </div>
 
         <div className="absolute bottom-3 sm:bottom-4 left-4 sm:left-6">
@@ -1686,6 +1705,9 @@ const AddressPaymentPanel = ({
   monthlyEstimate = null,
   perVisitPrice = null,
   recurringDiscountPct = 0,
+  isAuthenticated = false,
+  onSignIn = null,
+  isWellness = false,
 }) => {
   const fieldInputClass = (field) => errors?.[field] ? `${inputCls} !border-red-500` : inputCls
   const fieldSelectClass = (field) => errors?.[field] ? `${selectCls} !border-red-500` : selectCls
@@ -1693,6 +1715,33 @@ const AddressPaymentPanel = ({
   const cityAreas = cityData?.areas || []
   return (
     <div className="space-y-5">
+      {!isAuthenticated && onSignIn && (
+        <div className="rounded-2xl border border-terracotta/30 bg-accent-50/80 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-charcoal">Already have an account?</div>
+            <p className="text-xs text-warmgrey mt-0.5">
+              Sign in to auto-fill your saved details. Your selections will be kept.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onSignIn}
+            className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-terracotta hover:bg-charcoal text-white text-xs font-semibold px-4 py-2 transition"
+          >
+            <User className="w-3.5 h-3.5" />
+            Sign in
+          </button>
+        </div>
+      )}
+
+      {isWellness && (
+        <div className="rounded-2xl border border-terracotta/30 bg-warmlinen p-4 flex items-start gap-3">
+          <Info className="w-4 h-4 text-terracotta shrink-0 mt-0.5" />
+          <div className="text-xs text-charcoal leading-relaxed">
+            <span className="font-bold">Women-only service:</span> Wellness @ Home treatments are exclusively for female clients and delivered by female therapists.
+          </div>
+        </div>
+      )}
       <div className="rounded-2xl bg-white ring-1 ring-lightstone p-4">
         <h4 className="font-heading font-bold text-charcoal">Contact</h4>
         <div className="mt-3 grid sm:grid-cols-2 gap-4">
@@ -2001,6 +2050,11 @@ export default function ServiceDetail() {
 
   const [autofilled, setAutofilled] = useState(null)
   const prefilled = useRef(false)
+  const addressPrefilled = useRef(false)
+  useEffect(() => {
+    prefilled.current = false
+    addressPrefilled.current = false
+  }, [user?.id])
   useEffect(() => {
     if (!prefill || prefilled.current) return
     // Latch once both sources have reported in. Every write below is a no-op
@@ -2008,7 +2062,7 @@ export default function ServiceDetail() {
     // re-run until then.
     prefilled.current = true
     setName(prev => prev || prefill.name || '')
-    setPhone(prev => (prev === '+65' ? formatSingaporePhoneInput(prefill.phone || '') : prev))
+    setPhone(prev => (!prev || prev === '+65' ? formatSingaporePhoneInput(prefill.phone || '') : prev))
     setAddress(prev => prev || prefill.address || '')
     setPincode(prev => prev || prefill.pincode || '')
     const remembered = rememberedPayment(prefill.payment, PAY_METHODS)
@@ -2028,7 +2082,6 @@ export default function ServiceDetail() {
   // City and area can only be restored against the list this service is actually
   // offered in, which arrives separately. Prefilling an area that is not in the
   // dropdown would leave the select blank while the state still held a value.
-  const addressPrefilled = useRef(false)
   useEffect(() => {
     if (!prefill?.city || addressPrefilled.current || availableCities.length === 0) return
     const match = availableCities.find(
@@ -2497,17 +2550,21 @@ export default function ServiceDetail() {
     })
   }, [primary?.id, primary?.name, primary?.subcategory, primary?.img, primary?.groupImg, primary?.heroImg, location.pathname, schedule, cadence, date, planTotal])
 
+  const saveDraftAndSignIn = () => {
+    try {
+      sessionStorage.setItem(draftStorageKey, JSON.stringify({
+        schedule, date, time, recurrence, homeSize, cleaners,
+        officeSize, officeHours, name, phone: phone === '+65' ? '' : phone,
+        address, city, area, pincode, notes, pay, selectedAddons,
+      }))
+    } catch {}
+    navigate('/login', { state: { from: location.pathname } })
+  }
+
   const onSubmit = async (e) => {
     e.preventDefault()
     if (!token) {
-      try {
-        sessionStorage.setItem(draftStorageKey, JSON.stringify({
-          schedule, date, time, recurrence, homeSize, cleaners,
-          officeSize, officeHours, name, phone, address, city, area,
-          pincode, notes, pay, selectedAddons,
-        }))
-      } catch {}
-      navigate('/login', { state: { from: location.pathname } })
+      saveDraftAndSignIn()
       return
     }
     const nextErrors = {}
@@ -2806,7 +2863,7 @@ export default function ServiceDetail() {
           ]),
         ]}
       />
-      <ServiceHero svc={primary} title={heroTitle} />
+      <ServiceHero svc={primary} title={heroTitle} isAuthenticated={!!token} onSignIn={saveDraftAndSignIn} />
       <Inclusions svc={primary} />
 
       <section className="py-6 sm:py-8 bg-warmlinen">
@@ -3038,6 +3095,9 @@ export default function ServiceDetail() {
                 monthlyEstimate={recurringMonthlyEstimate}
                 perVisitPrice={planTotal}
                 recurringDiscountPct={effectiveDiscount}
+                isAuthenticated={!!token}
+                onSignIn={saveDraftAndSignIn}
+                isWellness={wellnessMode || /wellness/i.test(primary?.category || '')}
               />
             </SectionCard>
           </form>
@@ -3063,6 +3123,7 @@ export default function ServiceDetail() {
         subtotal={displayPrice}
         selectedServicesCount={selectedServices.length}
         hasBooked={hasBooked}
+        referralCreditCount={user?.availableReferralCredits || 0}
         selectedOffer={selectedOffer}
         onSelect={(offer) => { setSelectedOffer(offer); storeOffer(offer); setOfferModalOpen(false) }}
         onClear={() => { setSelectedOffer(null); clearStoredOffer(); setOfferModalOpen(false) }}

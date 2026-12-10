@@ -37,10 +37,10 @@ export default function ResumeBookingBar() {
     <div
       role="region"
       aria-label="Continue your booking"
-      className="fixed left-3 right-3 bottom-[calc(76px_+_var(--safe-bottom)_+_0.5rem)] md:left-auto md:right-6 md:bottom-6 md:max-w-sm z-40"
+      className="fixed left-3 right-3 bottom-[calc(76px_+_var(--safe-bottom)_+_0.5rem)] md:left-1/2 md:-translate-x-1/2 md:right-auto md:bottom-6 md:w-full md:max-w-xl md:px-4 z-40"
     >
-      <div className="rounded-2xl bg-charcoal text-white shadow-[0_18px_40px_-12px_rgba(34,24,18,0.45)] border border-white/10 p-3 flex items-center gap-3">
-        <div className="w-11 h-11 rounded-xl bg-white/10 shrink-0 overflow-hidden grid place-items-center">
+      <div className="rounded-2xl bg-charcoal text-white shadow-[0_20px_50px_-10px_rgba(34,24,18,0.55)] ring-2 ring-terracotta/90 p-3 md:px-4 md:py-3.5 flex items-center gap-3 md:gap-4">
+        <div className="w-11 h-11 md:w-12 md:h-12 rounded-xl bg-white/10 shrink-0 overflow-hidden grid place-items-center">
           {draft.img && !imgFailed ? (
             <OptimizedImage
               src={draft.img}
@@ -54,21 +54,22 @@ export default function ResumeBookingBar() {
         </div>
 
         <div className="min-w-0 flex-1">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-accent-200">
+          <div className="flex items-center gap-1.5 text-[10px] md:text-[11px] font-semibold uppercase tracking-wider text-accent-200">
+            <span className="w-1.5 h-1.5 rounded-full bg-terracotta animate-pulse shrink-0" aria-hidden="true" />
             Continue your booking
           </div>
-          <div className="text-sm font-bold text-white truncate">{draft.serviceName}</div>
+          <div className="text-sm md:text-base font-bold text-white truncate">{draft.serviceName}</div>
           {metaParts && (
-            <div className="text-xs text-white/75 truncate">{metaParts}</div>
+            <div className="text-xs text-white/80 truncate">{metaParts}</div>
           )}
         </div>
 
         <Link
           to={draft.path}
-          className="shrink-0 inline-flex items-center gap-1 rounded-full bg-terracotta hover:bg-accent-500 text-white text-xs font-semibold px-3.5 py-2 transition"
+          className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-terracotta hover:bg-accent-500 text-white text-xs md:text-sm font-semibold px-3.5 md:px-5 py-2 md:py-2.5 transition"
         >
           Resume
-          <ArrowRight className="w-3.5 h-3.5" />
+          <ArrowRight className="w-3.5 h-3.5 md:w-4 md:h-4" />
         </Link>
 
         <button

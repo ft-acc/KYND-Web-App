@@ -109,10 +109,12 @@ export function BookingsProvider({ children }) {
   const { user, token, expireSession } = useAuth()
   // Logged-in users start empty; the API will populate. Unauth users fall back to localStorage.
   const [bookings, setBookings] = useState(() => (user?.id ? [] : readStore()))
-  // False while a signed-in user's history is still in flight. Consumers that
-  // read the list to make a decision (e.g. prefilling a form from the last
-  // booking) must not treat the initial empty array as "no bookings".
-  const [loaded, setLoaded] = useState(() => !user?.id)
+  // Track which user id `bookings` was loaded for so transitioning from
+  // guest -> logged-in synchronously reports `loaded = false` before the
+  // effect runs (preventing one-shot form prefills from latching onto []).
+  const targetUserKey = user?.id ? String(user.id) : '__guest__'
+  const [loadedForKey, setLoadedForKey] = useState(() => (user?.id ? null : '__guest__'))
+  const loaded = loadedForKey === targetUserKey
 
   // Never persist bookings to localStorage for security - clear on logout
   useEffect(() => {
@@ -125,11 +127,11 @@ export function BookingsProvider({ children }) {
   useEffect(() => {
     if (!user?.id || !token) {
       setBookings([])
-      setLoaded(true)
+      setLoadedForKey('__guest__')
       try { localStorage.removeItem(STORAGE_KEY) } catch {}
       return
     }
-    setLoaded(false)
+    const key = String(user.id)
     let ignore = false
     const fetchBookings = async () => {
       try {
@@ -154,7 +156,7 @@ export function BookingsProvider({ children }) {
       } catch (error) {
         console.error('Error fetching bookings:', error)
       } finally {
-        if (!ignore) setLoaded(true)
+        if (!ignore) setLoadedForKey(key)
       }
     }
     fetchBookings()

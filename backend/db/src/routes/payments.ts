@@ -18,6 +18,7 @@ import {
   newBookingReference, normalizeBookingContact, parseIsoDateTime,
 } from '../lib/bookingInput';
 import { ensureAirwallexCustomerId } from '../lib/recurringBilling';
+import { isEmailConfigured } from '../lib/email';
 
 const router = Router();
 
@@ -119,18 +120,20 @@ router.post('/create-intent', async (req, res) => {
   try {
     const session = req.session!;
 
-    try {
-      const [uRows]: any = await pool.query(
-        'SELECT email_verified FROM users WHERE id = ? LIMIT 1',
-        [session.id]
-      );
-      if (uRows?.[0] && uRows[0].email_verified === 0) {
-        return res.status(403).json({
-          error: 'Please confirm your email address before completing checkout. Check your inbox for the verification link.',
-          code: 'EMAIL_NOT_VERIFIED',
-        });
-      }
-    } catch { /* pre-migration fallback */ }
+    if (isEmailConfigured()) {
+      try {
+        const [uRows]: any = await pool.query(
+          'SELECT email_verified FROM users WHERE id = ? LIMIT 1',
+          [session.id]
+        );
+        if (uRows?.[0] && uRows[0].email_verified === 0) {
+          return res.status(403).json({
+            error: 'Please confirm your email address before completing checkout. Check your inbox for the verification link.',
+            code: 'EMAIL_NOT_VERIFIED',
+          });
+        }
+      } catch { /* pre-migration fallback */ }
+    }
 
     const body = req.body || {};
     const {

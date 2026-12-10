@@ -1,6 +1,6 @@
 // Helpers for the new modular catalog on the customer storefront.
 import { API_BASE, serviceImageUrl } from './api'
-import { slugify } from './catalogCategories'
+import { slugify, fallbackSubcategoryImage } from './catalogCategories'
 
 export function mapCatalogService(service) {
   const price = service.customer_price !== null && service.customer_price !== undefined
@@ -49,7 +49,11 @@ export function mapCatalogService(service) {
     heroImgFocus: service.subcategory_hero_image_focus || null,
     // Subcategory (else category) tile art, for screens that need a picture
     // even when the service itself has none.
-    groupImg: serviceImageUrl(service.subcategory_image || service.category_image),
+    groupImg: serviceImageUrl(
+      service.subcategory_image
+      || fallbackSubcategoryImage(service.subcategory)
+      || service.category_image
+    ),
     price,
     pricingFrom: price === null ? 'Custom quote' : `S$${price.toFixed(2)}`,
     duration: service.duration || 'Variable',

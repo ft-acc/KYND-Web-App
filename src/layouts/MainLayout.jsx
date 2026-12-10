@@ -62,7 +62,7 @@ export default function MainLayout() {
       <main className="flex-1">
         <Outlet />
       </main>
-      {!isChat && <Footer />}
+      {!isServiceDetail && !isHelpDetail && !isChat && <Footer />}
       {!isChat && <ResumeBookingBar />}
 
       {/* Mobile-only bottom tab bar (native app feel) */}

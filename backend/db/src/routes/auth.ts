@@ -87,7 +87,7 @@ router.post('/login', async (req, res) => {
       role: user.role,
       createdAt: user.created_at,
       referralCode: user.referral_code,
-      emailVerified: user.email_verified !== 0,
+      emailVerified: !isEmailConfigured() || user.email_verified !== 0,
       availableReferralCredits,
     });
   } catch (error) {
@@ -127,13 +127,15 @@ router.get('/session', async (req, res) => {
   let emailVerified = true;
   let availableReferralCredits = 0;
   if (session.role === 'user') {
-    try {
-      const [uRows]: any = await pool.query(
-        'SELECT email_verified FROM users WHERE id = ? LIMIT 1',
-        [session.id]
-      );
-      if (uRows?.[0] && uRows[0].email_verified === 0) emailVerified = false;
-    } catch { /* column optional pre-migration */ }
+    if (isEmailConfigured()) {
+      try {
+        const [uRows]: any = await pool.query(
+          'SELECT email_verified FROM users WHERE id = ? LIMIT 1',
+          [session.id]
+        );
+        if (uRows?.[0] && uRows[0].email_verified === 0) emailVerified = false;
+      } catch { /* column optional pre-migration */ }
+    }
     availableReferralCredits = await countAvailableReferralCredits(session.id, pool);
   }
   return res.json({
@@ -184,13 +186,16 @@ router.post('/signup', async (req, res) => {
 
     const referralCode = newReferralCode();
 
+    const emailConfigured = isEmailConfigured();
     const rawVerifyToken = crypto.randomBytes(32).toString('hex');
     const hashedVerifyToken = crypto.createHash('sha256').update(rawVerifyToken).digest('hex');
 
-    // Insert user without explicitly listing 'joined', relying on DEFAULT CURRENT_DATE
+    // Insert user without explicitly listing 'joined', relying on DEFAULT CURRENT_DATE.
+    // When no email provider is configured, auto-verify so checkout is not blocked
+    // on an email that can never arrive.
     const [result] = await pool.query(
-      'INSERT INTO users (name, email, password_hash, role, status, referral_code, email_verified, email_verification_token, email_verification_expires_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))',
-      [name.trim(), normalizedEmail, passwordHash, assignedRole, 'active', referralCode, hashedVerifyToken]
+      'INSERT INTO users (name, email, password_hash, role, status, referral_code, email_verified, email_verification_token, email_verification_expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))',
+      [name.trim(), normalizedEmail, passwordHash, assignedRole, 'active', referralCode, emailConfigured ? 0 : 1, emailConfigured ? hashedVerifyToken : null]
     );
 
     const insertResult = result as any;
@@ -213,13 +218,15 @@ router.post('/signup', async (req, res) => {
 
     setSessionCookie(res, token, assignedRole);
 
-    const verifyUrl = `${publicAppOrigin()}/verify-email?token=${encodeURIComponent(rawVerifyToken)}`;
-    // Send email verification link (and welcome copy) without blocking signup response.
-    sendEmailVerificationEmail({
-      to: normalizedEmail,
-      name: name.trim(),
-      verifyUrl,
-    }).catch((err) => console.error('[auth/signup] verification email failed:', err));
+    if (emailConfigured) {
+      const verifyUrl = `${publicAppOrigin()}/verify-email?token=${encodeURIComponent(rawVerifyToken)}`;
+      // Send email verification link (and welcome copy) without blocking signup response.
+      sendEmailVerificationEmail({
+        to: normalizedEmail,
+        name: name.trim(),
+        verifyUrl,
+      }).catch((err) => console.error('[auth/signup] verification email failed:', err));
+    }
 
     return res.status(201).json({
       id: userId,
@@ -228,7 +235,7 @@ router.post('/signup', async (req, res) => {
       role: assignedRole,
       createdAt,
       referralCode,
-      emailVerified: false,
+      emailVerified: !emailConfigured,
       availableReferralCredits: 0,
     });
   } catch (error: any) {

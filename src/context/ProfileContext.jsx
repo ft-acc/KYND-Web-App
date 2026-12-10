@@ -14,18 +14,21 @@ const EMPTY = { phone: null, address: null, city: null, area: null, pincode: nul
 export function ProfileProvider({ children }) {
   const { user, token, expireSession } = useAuth()
   const [profile, setProfile] = useState(EMPTY)
-  // False while the request is in flight, so consumers never read the empty
-  // default as "nothing saved".
-  const [loaded, setLoaded] = useState(() => !user?.id)
+  // Track which user id the current profile belongs to so that transitioning
+  // from guest -> logged-in synchronously reports `loaded = false` before the
+  // effect runs (preventing one-shot form prefills from latching onto EMPTY).
+  const targetUserKey = user?.id ? String(user.id) : '__guest__'
+  const [loadedForKey, setLoadedForKey] = useState(() => (user?.id ? null : '__guest__'))
+  const loaded = loadedForKey === targetUserKey
 
   useEffect(() => {
     if (!user?.id || !token) {
       setProfile(EMPTY)
-      setLoaded(true)
+      setLoadedForKey('__guest__')
       return
     }
     let cancelled = false
-    setLoaded(false)
+    const key = String(user.id)
     const fetchProfile = async () => {
       try {
         const response = await fetch(`${API_BASE}/profile`, {
@@ -42,7 +45,7 @@ export function ProfileProvider({ children }) {
       } catch (error) {
         if (!cancelled) console.error('Error fetching saved details:', error)
       } finally {
-        if (!cancelled) setLoaded(true)
+        if (!cancelled) setLoadedForKey(key)
       }
     }
     fetchProfile()

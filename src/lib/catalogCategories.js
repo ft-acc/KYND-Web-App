@@ -25,8 +25,19 @@ export function mapCategory(category) {
   }
 }
 
+const FALLBACK_SUBCATEGORY_IMAGES = {
+  'foot massage': '/images/foot-massage.jpg',
+  'body massage': '/images/body-massage.jpg',
+}
+
+export function fallbackSubcategoryImage(name = '') {
+  const key = String(name || '').trim().toLowerCase()
+  return FALLBACK_SUBCATEGORY_IMAGES[key] || null
+}
+
 export function mapSubcategory(subcategory) {
   const placements = Array.isArray(subcategory.placements) ? subcategory.placements : []
+  const resolvedImg = subcategory.image || fallbackSubcategoryImage(subcategory.name)
   return {
     id: String(subcategory.id),
     categoryId: String(subcategory.category_id),
@@ -41,7 +52,7 @@ export function mapSubcategory(subcategory) {
     description: subcategory.description || '',
     // Add-on groups are sold inside another booking, never browsed directly.
     isAddon: Boolean(subcategory.is_addon),
-    img: serviceImageUrl(subcategory.image),
+    img: serviceImageUrl(resolvedImg),
     serviceCount: Number(subcategory.service_count) || 0
   }
 }
