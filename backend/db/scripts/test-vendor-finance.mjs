@@ -1,13 +1,20 @@
 // npm run build && node --test scripts/test-vendor-finance.mjs
-// Uses a disposable database, never application bookings or payout records.
+// Uses a disposable database, never application bookings or payout records. The
+// lazy pool is pointed at it through MYSQL_DATABASE so helpers that open their
+// own connection or named lock (runVendorPayoutBatch) stay inside the fixtures
+// too. Requires CREATE DATABASE permission.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import dotenv from 'dotenv';
+import mysql from 'mysql2/promise';
 
 dotenv.config({ path: '.env.local' });
 dotenv.config({ path: '.env' });
+// Catalog skill tags are memoised per process (CATALOG_CACHE_SECONDS); these
+// fixtures mutate catalog rows between cases, so read them fresh every time.
+process.env.CATALOG_CACHE_SECONDS = '0';
 const require = createRequire(import.meta.url);
 const pool = require('../dist/core/db').default;
 const { approvedVendorQuote, assignVendorFinancials, inheritVisitFinancials,
@@ -15,18 +22,29 @@ const { approvedVendorQuote, assignVendorFinancials, inheritVisitFinancials,
 const { runVendorPayoutBatch, payoutMemberJobs, attachPeriodJobs } = require('../dist/lib/payouts');
 const { priceOrder, PricingError } = require('../dist/lib/pricing');
 
+// Same connection defaults as src/core/db.ts, but without a database so the
+// scratch schema can be created before the pool tries to open it.
+async function createScratchDatabase() {
+  const connection = await mysql.createConnection({
+    host: process.env.MYSQL_HOST || 'localhost',
+    port: Number(process.env.MYSQL_PORT || 3306),
+    user: process.env.MYSQL_USER || 'root',
+    password: process.env.MYSQL_PASSWORD || 'root123',
+    dateStrings: true,
+  });
+  const name = `test_vendor_finance_${process.pid}_${Date.now()}`;
+  await connection.query(`CREATE DATABASE \`${name}\``);
+  return { connection, name };
+}
+
 test('vendor rate, fee and payout reconciliation', async (t) => {
-  const db = await pool.getConnection();
-  const schemaName = `test_vendor_finance_${process.pid}_${Date.now()}`;
-  const originalQuery = pool.query;
-  const originalConnection = pool.getConnection;
-  const originalRelease = db.release;
+  const scratch = await createScratchDatabase();
+  let db;
   try {
-    await db.query(`CREATE DATABASE \`${schemaName}\``);
-    await db.query(`USE \`${schemaName}\``);
-    pool.query = db.query.bind(db);
-    pool.getConnection = async () => db;
-    db.release = () => {};
+    // getPool() rebuilds whenever the configuration changes, so the fixtures and
+    // every module that reaches for the pool now share this scratch schema.
+    process.env.MYSQL_DATABASE = scratch.name;
+    db = await pool.getConnection();
     for (const ddl of [
       'CREATE TABLE vendors (id INT PRIMARY KEY)',
       `CREATE TABLE service_providers (id INT PRIMARY KEY, vendor_id INT)`,
@@ -38,7 +56,13 @@ test('vendor rate, fee and payout reconciliation', async (t) => {
         status VARCHAR(20) DEFAULT 'upcoming', scheduled_at DATETIME, completed_at DATETIME)`,
       `CREATE TABLE catalog_services (id INT PRIMARY KEY, name VARCHAR(100), image VARCHAR(255),
         duration VARCHAR(50), default_partner_cost DECIMAL(10,2), markup_pct_override DECIMAL(5,2),
-        status VARCHAR(20))`,
+        status VARCHAR(20), category_id INT, subcategory_id INT)`,
+      // priceOrder() joins these for the category name and the office/house
+      // pickers, and the add-on lookup reads is_addon.
+      `CREATE TABLE catalog_categories (id INT PRIMARY KEY, name VARCHAR(100))`,
+      `CREATE TABLE catalog_subcategories (id INT PRIMARY KEY, name VARCHAR(100), category_id INT,
+        booking_behavior VARCHAR(30), office_pricing JSON, house_pricing JSON,
+        is_addon TINYINT DEFAULT 0, bundle_discount_pct DECIMAL(5,2))`,
       `CREATE TABLE service_pricing_rules (id INT AUTO_INCREMENT PRIMARY KEY, service_id INT,
         strategy VARCHAR(30), params JSON)`,
       `CREATE TABLE vendor_service_categories (id INT PRIMARY KEY, vendor_id INT,
@@ -58,12 +82,14 @@ test('vendor rate, fee and payout reconciliation', async (t) => {
     await db.query(schema.match(/CREATE TABLE IF NOT EXISTS vendor_booking_financials \([\s\S]*?\n\);/)[0]);
     await db.query('INSERT INTO vendors VALUES (1),(2)');
     await db.query('INSERT INTO service_providers VALUES (1,1),(2,2)');
+    await db.query("INSERT INTO catalog_categories VALUES (1,'Wellness @ Home')");
+    await db.query("INSERT INTO catalog_subcategories (id,name,category_id) VALUES (1,'Massage',1)");
     await db.query(`INSERT INTO catalog_services
-      (id,name,image,duration,default_partner_cost,markup_pct_override,status) VALUES
-      (1,'Massage 60 min',NULL,'1 hr',NULL,NULL,'live'),
-      (2,'Massage 90 min',NULL,'1.5 hrs',NULL,NULL,'live'),
-      (3,'Body Massage 90 min',NULL,'1.5 hrs',84.62,29.99,'live'),
-      (4,'Quote only service',NULL,'1 hr',50,NULL,'live')`);
+      (id,name,image,duration,default_partner_cost,markup_pct_override,status,category_id,subcategory_id) VALUES
+      (1,'Massage 60 min',NULL,'1 hr',NULL,NULL,'live',1,1),
+      (2,'Massage 90 min',NULL,'1.5 hrs',NULL,NULL,'live',1,1),
+      (3,'Body Massage 90 min',NULL,'1.5 hrs',84.62,29.99,'live',1,1),
+      (4,'Quote only service',NULL,'1 hr',50,NULL,'live',1,1)`);
     await db.query(`INSERT INTO service_pricing_rules (service_id,strategy,params) VALUES
       (3,'flat',JSON_OBJECT('amount',110)),(4,'custom_quote',JSON_OBJECT())`);
     await db.query("INSERT INTO vendor_service_categories VALUES (1,1,'live',NOW()),(2,2,'under_review',NULL)");
@@ -87,7 +113,8 @@ test('vendor rate, fee and payout reconciliation', async (t) => {
       ], db);
       assert.deepEqual(
         { gross: vendorQuote.gross, fee: vendorQuote.fee, net: vendorQuote.net },
-        { gross: 80, fee: 12, net: 68 }
+        // The approved vendor rate is the vendor's earnings: no platform fee.
+        { gross: 80, fee: 0, net: 80 }
       );
       await assert.rejects(
         priceOrder({ items: [{ catalogId: 4, name: 'Quote only service', qty: 1 }] }),
@@ -95,17 +122,18 @@ test('vendor rate, fee and payout reconciliation', async (t) => {
       );
     });
 
-    await t.test('100 customer / 80 approved vendor / 12 fee / 68 net, with cent rounding', async () => {
+    await t.test('100 customer / 80 approved vendor / 80 net, with cent rounding', async () => {
       const q = await approvedVendorQuote(1, items, db);
       assert.deepEqual({ gross: q.gross, fee: q.fee, net: q.net, feePct: q.feePct },
-        { gross: 80, fee: 12, net: 68, feePct: 15 });
-      assert.deepEqual(vendorAmounts(10.01), { gross: 10.01, feePct: 15, fee: 1.5, net: 8.51 });
-      assert.equal(vendorAmounts(80, 0).net, 80);
-      assert.throws(() => vendorAmounts(80, 101), VendorPricingError);
+        { gross: 80, fee: 0, net: 80, feePct: 0 });
+      assert.deepEqual(vendorAmounts(10.01), { gross: 10.01, feePct: 0, fee: 0, net: 10.01 });
+      assert.equal(vendorAmounts(80).net, 80);
+      assert.throws(() => vendorAmounts(-1), VendorPricingError);
+      assert.throws(() => vendorAmounts(1e9), VendorPricingError);
       const multi = await approvedVendorQuote(1, [{ ...items[0], qty: 2 }, { addonId: 1, qty: 1 }], db);
       assert.equal(multi.gross, 165);
-      assert.equal(multi.fee, 24.75);
-      assert.equal(multi.net, 140.25);
+      assert.equal(multi.fee, 0);
+      assert.equal(multi.net, 165);
     });
     await t.test('draft/review/rejected rates, unmatched variants and unpriced add-ons cannot be used', async () => {
       for (const status of ['draft', 'under_review', 'rejected']) {
@@ -127,7 +155,8 @@ test('vendor rate, fee and payout reconciliation', async (t) => {
       assert.equal(Number(f.customer_total), 100);
       await assignVendorFinancials(db, await booking(1), 2);
       [[f]] = await db.query('SELECT * FROM vendor_booking_financials WHERE booking_id=1');
-      assert.equal(Number(f.net), 80);
+      // Cross-vendor cover reprices the open visit at the new vendor's rate (90).
+      assert.equal(Number(f.net), 90);
       await db.query('UPDATE bookings SET provider_id=2 WHERE id=1');
       await db.query('UPDATE vendor_service_category_items SET price=80 WHERE id=1');
     });
@@ -141,7 +170,7 @@ test('vendor rate, fee and payout reconciliation', async (t) => {
       await assignVendorFinancials(db, await booking(2), 2, 22);
       await db.query('UPDATE booking_occurrences SET provider_id=2 WHERE id=22');
       const [[f]] = await db.query('SELECT net FROM vendor_booking_financials WHERE booking_id=2 AND occurrence_key=22');
-      assert.equal(Number(f.net), 80);
+      assert.equal(Number(f.net), 90); // moved to vendor 2, so its rate applies
     });
     await t.test('completion is recorded once, and closed visits cannot be repriced', async () => {
       await db.query("UPDATE bookings SET status='completed' WHERE id=1");
@@ -164,8 +193,8 @@ test('vendor rate, fee and payout reconciliation', async (t) => {
       assert.equal(again.created,0);
       const [payouts] = await db.query('SELECT * FROM vendor_payouts ORDER BY vendor_id');
       assert.equal(payouts.length,2);
-      assert.equal(Number(payouts[0].net),102); // 34 legacy + 68 visit
-      assert.equal(Number(payouts[1].net),76.5);
+      assert.equal(Number(payouts[0].net),120); // 40 legacy + 80 visit
+      assert.equal(Number(payouts[1].net),90); // booking 1 covered by vendor 2
       for (const payout of payouts) {
         const members = await payoutMemberJobs(payout);
         assert.equal(members.length,Number(payout.jobs));
@@ -184,7 +213,7 @@ test('vendor rate, fee and payout reconciliation', async (t) => {
       await db.query("UPDATE bookings SET status='cancelled' WHERE id=4");
       await runVendorPayoutBatch();
       const [[payout]] = await db.query("SELECT * FROM vendor_payouts WHERE vendor_id=1 AND status='scheduled'");
-      assert.equal(Number(payout.net),68);
+      assert.equal(Number(payout.net),80);
       assert.equal((await payoutMemberJobs(payout)).length,1);
       await db.query("UPDATE bookings SET status='upcoming' WHERE id=3");
       await recordVendorCompletion(db,3,0,false);
@@ -198,25 +227,23 @@ test('vendor rate, fee and payout reconciliation', async (t) => {
       await db.query("UPDATE vendor_payouts SET status='paid',paid_at=NOW() WHERE id=?",[payout.id]);
       await runVendorPayoutBatch();
       const [[total]] = await db.query('SELECT SUM(net) AS net FROM vendor_payouts WHERE vendor_id=1');
-      assert.equal(Number(total.net),170);
+      assert.equal(Number(total.net),200); // 120 closed week + 80 current week
     });
     await t.test('a booking represented by a legacy job is not paid twice', async () => {
       await assignVendorFinancials(db,await booking(5),1);
       await db.query("UPDATE bookings SET status='completed' WHERE id=5");
       await recordVendorCompletion(db,5,0,true);
       await db.query(`INSERT INTO jobs (vendor_id,booking_id,source,status,gross,fee_pct,net,completed_at)
-        VALUES (1,5,'kynd','completed',80,15,68,NOW())`);
+        VALUES (1,5,'kynd','completed',80,0,80,NOW())`);
       await runVendorPayoutBatch();
       const [[total]] = await db.query('SELECT SUM(net) AS net FROM vendor_payouts WHERE vendor_id=1');
-      assert.equal(Number(total.net),238); // add 68 once, not 136
+      assert.equal(Number(total.net),280); // add 80 once, not 160
     });
   } finally {
-    pool.query = originalQuery;
-    pool.getConnection = originalConnection;
-    db.release = originalRelease;
-    try { await db.query(`DROP DATABASE IF EXISTS \`${schemaName}\``); } finally {
-      db.destroy();
-      await pool.end();
-    }
+    // Close the scratch pool before dropping the schema it connects to.
+    db?.release?.();
+    await pool.end();
+    await scratch.connection.query(`DROP DATABASE IF EXISTS \`${scratch.name}\``);
+    await scratch.connection.end();
   }
 });

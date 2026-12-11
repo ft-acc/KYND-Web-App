@@ -110,7 +110,11 @@ stored untouched) — typically 80-90% smaller per photo.
   sent with `Cache-Control: public, max-age=<ttl>, stale-while-revalidate=60`.
   Admin requests (partner cost + markup) skip the cache and get
   `private, no-store`. Use `src/core/cache.ts` for any further endpoint rather
-  than a new ad-hoc Map.
+  than a new ad-hoc Map. The catalog skill-tag lookups in
+  `src/lib/providerSkills.ts` are memoised the same way (`CATALOG_CACHE_SECONDS`,
+  `0` disables) because `skillRequirementsForJob` runs per job/offer row; reads
+  through a transaction connection bypass that cache, and the two DB-backed
+  scripts pin `CATALOG_CACHE_SECONDS=0` so their fixtures stay honest.
 - `express-async-errors` is imported in `server.ts` so a rejected promise in an
   async handler becomes a 500 instead of a hung request.
 
@@ -156,7 +160,10 @@ as JS `Date`s built in the *process* timezone. Doing date maths on such a value
 and writing it back silently shifts it by the local↔SGT offset. Use
 `src/core/values.ts` (`sgtDateTime` to write, `parseSgt` to read) and select
 `DATE_FORMAT(col, '%Y-%m-%d %H:%i:%s')` when a date has to survive a round trip —
-`src/lib/occurrences.ts` does both. Note the frontends' own `toSgtIso`/`parseSgt`
+`src/lib/occurrences.ts` does both. Never build a timestamp with
+`new Date().toISOString().slice(0, 19)` (that is UTC, so it reads back 8 hours
+early) and never take "today" from `toISOString().slice(0, 10)` — between 00:00
+and 08:00 SGT that is still yesterday. Note the frontends' own `toSgtIso`/`parseSgt`
 helpers assume a bare (offset-less) string, so a raw `Date` reaching them via JSON
 is also wrong by the same offset.
 
@@ -215,8 +222,13 @@ session) plus a first-session calendar. "Monthly" sends the `fourweekly` preset
   Assignment locks the city's active roster until the provider and occurrences
   are saved, so concurrent customer bookings cannot claim the same free slot.
   From `backend/db`, run `npm run build` then
-  `node --test scripts/test-provider-assignment.mjs` to check matching/scheduling
-  using connection-local temporary MySQL tables (requires the configured DB).
+  `node --test scripts/test-provider-assignment.mjs` to check matching/scheduling.
+  Both that script and `test-vendor-finance.mjs` build their fixtures in a
+  disposable database (requires CREATE DATABASE permission) and point the lazy
+  pool at it through `MYSQL_DATABASE`, so app rows are never read or written.
+  They use regular tables, not `TEMPORARY` ones: MySQL 8 rejects a statement that
+  references the same temporary table twice (`ER_CANT_REOPEN_TABLE`), and the
+  schedule/assignment queries legitimately self-join bookings and occurrences.
 - **Replacement cover**: Superadmin Orders > booking details > Provider can
   reassign across active vendors and independent providers. Vendor Jobs >
   marketplace visit > Assigned to > Reassign lets owners/managers choose their
@@ -398,8 +410,10 @@ today is the Home-screen slice:
   payouts. The migration scripts are idempotent and never rewrite
   completed/settled earnings.
   `node --test scripts/test-vendor-finance.mjs` verifies finance in a disposable
-  database (requires CREATE DATABASE permission); the assignment regression
-  script continues to use connection-local temporary tables.
+  database (requires CREATE DATABASE permission); its expectations encode the
+  current rule that the approved vendor rate **is** the vendor's earnings — there
+  is no platform fee deduction, so `vendorAmounts(price)` returns
+  `{ gross: price, feePct: 0, fee: 0, net: price }`.
 - Money overview's weekly chart uses completed work and completion dates, like
   its earned total. `marketplaceMemberWork` accepts `dateBasis: 'completed'`
   for financial windows (`'activity'` combines completions with upcoming work

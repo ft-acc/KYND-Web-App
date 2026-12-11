@@ -1,13 +1,23 @@
 // After npm run build, run node --test scripts/test-provider-assignment.mjs.
-// Fixtures only live in temporary tables on
-// this connection; existing bookings, jobs and leave are never changed.
+// Fixtures live in a disposable database created for this run — the lazy pool is
+// pointed at it through MYSQL_DATABASE, so application bookings, jobs and leave
+// are never read or written. Requires CREATE DATABASE permission (like
+// test-vendor-finance.mjs).
+//
+// The tables must be real, not TEMPORARY: MySQL 8 refuses to reference the same
+// temporary table twice in one statement (ER_CANT_REOPEN_TABLE), and the
+// schedule/assignment queries legitimately self-join bookings and occurrences.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import dotenv from 'dotenv';
+import mysql from 'mysql2/promise';
 
 dotenv.config({ path: '.env.local', quiet: true });
 dotenv.config({ path: '.env', quiet: true });
+// Catalog skill tags are memoised per process (CATALOG_CACHE_SECONDS); these
+// fixtures mutate catalog rows between cases, so read them fresh every time.
+process.env.CATALOG_CACHE_SECONDS = '0';
 const require = createRequire(import.meta.url);
 const pool = require('../dist/core/db').default;
 const { assignmentContext, saveAssignment } = require('../dist/lib/bookingAssignment');
@@ -18,22 +28,43 @@ const {
   findAvailableProvider, loadProviderSchedule,
 } = require('../dist/lib/providerSchedule');
 
+// Same connection defaults as src/core/db.ts, but without a database so the
+// scratch schema can be created before the pool tries to open it.
+async function createScratchDatabase() {
+  const connection = await mysql.createConnection({
+    host: process.env.MYSQL_HOST || 'localhost',
+    port: Number(process.env.MYSQL_PORT || 3306),
+    user: process.env.MYSQL_USER || 'root',
+    password: process.env.MYSQL_PASSWORD || 'root123',
+    dateStrings: true,
+  });
+  const name = `test_provider_assignment_${process.pid}_${Date.now()}`;
+  await connection.query(`CREATE DATABASE \`${name}\``);
+  return { connection, name };
+}
+
 test('direct assignment respects skills and the combined provider schedule', async (t) => {
+  const scratch = await createScratchDatabase();
   let conn;
   try {
+    // getPool() rebuilds whenever the configuration changes, so every module
+    // (including the ones that open their own connection or transaction) now
+    // talks to the scratch schema instead of the configured application one.
+    process.env.MYSQL_DATABASE = scratch.name;
     conn = await pool.getConnection();
-    await conn.query(`CREATE TEMPORARY TABLE bookings (
+
+    await conn.query(`CREATE TABLE bookings (
       id INT, provider_id INT, scheduled_at DATETIME, items JSON, status VARCHAR(20),
       schedule VARCHAR(20), recurrence JSON
     )`);
-    await conn.query(`CREATE TEMPORARY TABLE booking_occurrences (
+    await conn.query(`CREATE TABLE booking_occurrences (
       id INT, booking_id INT, provider_id INT, scheduled_at DATETIME, status VARCHAR(20),
       seq INT
     )`);
-    await conn.query(`CREATE TEMPORARY TABLE jobs (
+    await conn.query(`CREATE TABLE jobs (
       assignee_provider_id INT, window_start DATETIME, window_end DATETIME, status VARCHAR(20)
     )`);
-    await conn.query(`CREATE TEMPORARY TABLE team_member_leave (
+    await conn.query(`CREATE TABLE team_member_leave (
       provider_id INT, start_date DATE, end_date DATE
     )`);
     const workers = [
@@ -162,25 +193,25 @@ test('direct assignment respects skills and the combined provider schedule', asy
       ADD completed_at DATETIME, MODIFY id INT AUTO_INCREMENT PRIMARY KEY,
       MODIFY status VARCHAR(20) DEFAULT 'upcoming'`);
     await conn.query('ALTER TABLE jobs ADD id INT, ADD booking_id INT');
-    await conn.query(`CREATE TEMPORARY TABLE service_providers (
+    await conn.query(`CREATE TABLE service_providers (
       id INT PRIMARY KEY, name VARCHAR(50), vendor_id INT, status VARCHAR(20),
       city VARCHAR(100), city_key VARCHAR(100) AS (LOWER(TRIM(city))) STORED,
       services JSON, working_hours JSON, total_jobs INT DEFAULT 0
     )`);
-    await conn.query('CREATE TEMPORARY TABLE vendors (id INT PRIMARY KEY, name VARCHAR(50), status VARCHAR(20))');
-    await conn.query('CREATE TEMPORARY TABLE catalog_services (id INT, name VARCHAR(100), subcategory_id INT)');
-    await conn.query('CREATE TEMPORARY TABLE catalog_subcategories (id INT, name VARCHAR(100), category_id INT)');
-    await conn.query('CREATE TEMPORARY TABLE catalog_categories (id INT, name VARCHAR(100))');
+    await conn.query('CREATE TABLE vendors (id INT PRIMARY KEY, name VARCHAR(50), status VARCHAR(20))');
+    await conn.query('CREATE TABLE catalog_services (id INT, name VARCHAR(100), subcategory_id INT)');
+    await conn.query('CREATE TABLE catalog_subcategories (id INT, name VARCHAR(100), category_id INT)');
+    await conn.query('CREATE TABLE catalog_categories (id INT, name VARCHAR(100))');
     await conn.query("INSERT INTO catalog_services VALUES (1, 'Head Massage 60 min', 1)");
-    await conn.query(`CREATE TEMPORARY TABLE vendor_booking_financials (
+    await conn.query(`CREATE TABLE vendor_booking_financials (
       id INT AUTO_INCREMENT PRIMARY KEY, booking_id INT, occurrence_key INT,
       vendor_id INT, customer_total DECIMAL(10,2), gross DECIMAL(10,2),
       fee_pct DECIMAL(5,2), fee DECIMAL(10,2), net DECIMAL(10,2), rate_items JSON,
       completed_at DATETIME, payout_id INT, UNIQUE KEY (booking_id, occurrence_key)
     )`);
-    await conn.query(`CREATE TEMPORARY TABLE vendor_service_categories
+    await conn.query(`CREATE TABLE vendor_service_categories
       (id INT, vendor_id INT, status VARCHAR(20), reviewed_at DATETIME)`);
-    await conn.query(`CREATE TEMPORARY TABLE vendor_service_category_items
+    await conn.query(`CREATE TABLE vendor_service_category_items
       (id INT, vendor_category_id INT, catalog_service_id INT, price DECIMAL(10,2))`);
     await conn.query("INSERT INTO vendor_service_categories VALUES (1,1,'live',NOW()),(2,2,'live',NOW())");
     await conn.query('INSERT INTO vendor_service_category_items VALUES (1,1,1,80),(2,2,1,90)');
@@ -285,31 +316,24 @@ test('direct assignment respects skills and the combined provider schedule', asy
       await assert.rejects(change(10, null, 2), { status: 409 });
     });
     await t.test('only the replacement can complete its visit; top-ups inherit the new series owner', async () => {
-      // Keep the public helper on our isolated connection, including its
-      // transaction. Never let this test touch the configured database tables.
-      const getConnection = pool.getConnection;
-      const release = conn.release;
-      pool.getConnection = async () => conn;
-      conn.release = () => {};
-      try {
-        await conn.query(`UPDATE bookings SET recurrence = '{"intervalDays":7}' WHERE id = 11`);
-        assert.equal(await completeNextOccurrence(11, 1), null);
-        assert.equal(await completeNextOccurrence(11, 8), null, 'future visits cannot be completed early');
-        await conn.query("UPDATE booking_occurrences SET scheduled_at = '2000-01-15 10:00:00' WHERE id = 102");
-        assert.equal((await completeNextOccurrence(11, 8)).id, 102);
-        const [future] = await conn.query("SELECT provider_id FROM booking_occurrences WHERE booking_id = 11 AND status = 'upcoming'");
-        assert.equal(future.length, 4);
-        assert.ok(future.every(v => v.provider_id === 8));
-        await conn.query("UPDATE bookings SET status = 'cancelled' WHERE id = 11");
-        assert.equal(await completeNextOccurrence(11, 8), null);
-      } finally {
-        pool.getConnection = getConnection;
-        conn.release = release;
-      }
+      // The pool already points at this scratch schema, so the public helper can
+      // open its own connection and transaction without touching app tables.
+      await conn.query(`UPDATE bookings SET recurrence = '{"intervalDays":7}' WHERE id = 11`);
+      assert.equal(await completeNextOccurrence(11, 1), null);
+      assert.equal(await completeNextOccurrence(11, 8), null, 'future visits cannot be completed early');
+      await conn.query("UPDATE booking_occurrences SET scheduled_at = '2000-01-15 10:00:00' WHERE id = 102");
+      assert.equal((await completeNextOccurrence(11, 8)).id, 102);
+      const [future] = await conn.query("SELECT provider_id FROM booking_occurrences WHERE booking_id = 11 AND status = 'upcoming'");
+      assert.equal(future.length, 4);
+      assert.ok(future.every(v => v.provider_id === 8));
+      await conn.query("UPDATE bookings SET status = 'cancelled' WHERE id = 11");
+      assert.equal(await completeNextOccurrence(11, 8), null);
     });
   } finally {
-    // Destroying the connection also drops every temporary fixture table.
-    conn?.destroy();
+    // Close the scratch pool before dropping the schema it connects to.
+    conn?.release?.();
     await pool.end();
+    await scratch.connection.query(`DROP DATABASE IF EXISTS \`${scratch.name}\``);
+    await scratch.connection.end();
   }
 });
