@@ -22,6 +22,46 @@ Nothing in the public API changed. Every route, every response shape, every URL 
 the same. What changed is **when the numbers are right**, **how many queries it
 takes to be right**, and **whether we can prove it**.
 
+### The earlier half of the same day
+
+The sweep was eight commits, not four. This guide dissects the last four because they
+are the ones whose failure mode is invisible in a diff; the first four are structural
+and performance work you can see while reviewing. All eight shipped together.
+
+| Commit | What it does |
+| --- | --- |
+| `d79e4d0` | Consolidates the foundation into `src/core/*` (six files), de-duplicates helpers, splits the mega-routers into folders — 118 files, but net **−52 lines** |
+| `28fa9cf` | Aligns three test scripts whose assertions encoded rules the code no longer had |
+| `fa612dd` | `compression()`, `src/core/cache.ts`, the three hot-path indexes, storefront code-splitting |
+| `dd63d05` | `optimizePhotoUpload()` re-encodes job photos to WebP ≤1600px; adds the storage report |
+
+- **`d79e4d0` — the refactor that made the rest possible.** `config.ts`, `db.ts`,
+  `session.ts`, `rateLimit.ts`, `cache.ts` and `values.ts` became the only place a
+  shared rule lives, and the five biggest routers became ~20-line assemblers calling
+  `register(router)` from subfolders. Subtle but critical: every part registers on the
+  **same** `Router` instance, so mount paths and `router.stack` order are unchanged —
+  the test scripts introspect `stack` by exact path, and `router.use(subRouter)` would
+  have silently broken them. It also deleted two stale work-report markdown files that
+  claimed things about the codebase that were no longer true.
+- **`28fa9cf` — the same disease as §7.3.** Three scripts asserted referral and
+  booking-reference behaviour the code had deliberately changed. Tests that fail for
+  the wrong reason get skipped, and skipped tests stop being a safety net.
+- **`fa612dd` — the performance half.** `compression()` on every response, the catalog
+  read cached for `CATALOG_CACHE_SECONDS` (with `private, no-store` for admin, because
+  those responses carry partner cost and markup), the three indexes that §5 depends on
+  (`booking_occurrences (provider_id, scheduled_at)`, `service_providers (city, status)`,
+  `(city_key, status)`), and a storefront split into lazy routes so the ~1.1MB Ionic
+  chunk is no longer on the critical path. CSS is deliberately excluded from
+  `manualChunks`: grouping the Ionic stylesheet there makes the entry import that chunk
+  and Vite then preloads Ionic on every page.
+- **`dd63d05` — the bytes that grow forever.** On-site job photos were being stored at
+  camera resolution in a `MEDIUMBLOB`. `optimizePhotoUpload()` now re-encodes them to
+  WebP capped at 1600px (typically 80–90% smaller; GIFs and anything it cannot shrink
+  are stored untouched), and `scripts/report-image-storage.mjs` prints what is actually
+  in the database — row/byte totals, the largest rows, and any text column holding an
+  embedded `data:image/…;base64` value. It exists because a SQL client rendering a BLOB
+  as base64 looks exactly like "we stored base64", and we needed to know which it was.
+
 ---
 
 ## 2. The symptoms a user would have reported
@@ -527,7 +567,7 @@ would have taken every availability check and every booking insert down with
 - `backend/db/scripts/test-provider-assignment.mjs` — a worked example of the disposable
   database pattern.
 
-*Sweep completed 2026-12-11 — 4 commits, 17 files, 28/28 tests, deployed to
+*Sweep completed 2026-12-11 — 8 commits, 137 files, 28/28 tests, deployed to
 `kyndpro.com`.*
 
 
