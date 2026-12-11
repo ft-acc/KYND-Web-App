@@ -128,12 +128,28 @@ is written for **MySQL 8**, where:
 `mysql` aborts on the first error, so a mistake leaves a half-created schema that
 surfaces as `500`s from `/api/*`. A clean import creates **51 tables**.
 
-Two indexes exist for the hot read paths, declared in the `CREATE TABLE` blocks
+Three indexes exist for the hot read paths, declared in the `CREATE TABLE` blocks
 **and** as guarded `information_schema` migrations at the bottom of the file so an
 existing database picks them up: `booking_occurrences (provider_id, scheduled_at)`
 (provider lists, per-visit conflict checks, the missed-work sweep — the FK index
-only covers `provider_id`) and `service_providers (city, status)` (active-roster
-matching for `/api/availability` and auto-assignment, which had no index at all).
+only covers `provider_id`), `service_providers (city, status)` (exact city
+filters, which had no index at all) and `service_providers (city_key, status)`
+(roster matching, below).
+
+Never wrap an indexed column in a function. Roster matching originally compared
+`LOWER(sp.city) = LOWER(?)`, which is unsargable — MySQL cannot use the index and
+scans every provider on each availability check and auto-assignment. The fix is a
+**generated** column: `service_providers.city_key` is
+`LOWER(TRIM(city)) STORED`, so the predicate
+`sp.city_key = LOWER(TRIM(?))` keeps the case- and space-insensitive match while
+seeking the index, and no write path has to maintain the value. All roster
+lookups share `PROVIDER_CITY_MATCH` (`src/lib/providerSchedule.ts`) so they cannot
+drift. Because the column is generated, the API fails with `ER_BAD_FIELD_ERROR`
+until it exists: run `node scripts/migrate-provider-city-key.mjs` (report) then
+`--apply` from `backend/db` **before** deploying that build — the script is
+idempotent and also reports how many providers carry non-normalised city text.
+Plain equality (`col = ?`, no `LOWER()`) is fine on the small catalog lookup
+tables; the rule only bites on indexed columns.
 
 `DATETIME` columns hold **Singapore wall-clock time**, but mysql2 hands them back
 as JS `Date`s built in the *process* timezone. Doing date maths on such a value

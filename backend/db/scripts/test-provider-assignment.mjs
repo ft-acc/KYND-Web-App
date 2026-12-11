@@ -164,7 +164,8 @@ test('direct assignment respects skills and the combined provider schedule', asy
     await conn.query('ALTER TABLE jobs ADD id INT, ADD booking_id INT');
     await conn.query(`CREATE TEMPORARY TABLE service_providers (
       id INT PRIMARY KEY, name VARCHAR(50), vendor_id INT, status VARCHAR(20),
-      city VARCHAR(100), services JSON, working_hours JSON, total_jobs INT DEFAULT 0
+      city VARCHAR(100), city_key VARCHAR(100) AS (LOWER(TRIM(city))) STORED,
+      services JSON, working_hours JSON, total_jobs INT DEFAULT 0
     )`);
     await conn.query('CREATE TEMPORARY TABLE vendors (id INT PRIMARY KEY, name VARCHAR(50), status VARCHAR(20))');
     await conn.query('CREATE TEMPORARY TABLE catalog_services (id INT, name VARCHAR(100), subcategory_id INT)');

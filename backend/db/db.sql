@@ -194,6 +194,11 @@ CREATE TABLE IF NOT EXISTS service_providers (
   mobile VARCHAR(20) NOT NULL,
   services JSON NOT NULL,
   city VARCHAR(100) NOT NULL,
+  -- Case- and whitespace-insensitive matching key for the city roster. Every
+  -- availability check and auto-assignment compares this instead of
+  -- LOWER(city), which would make the column unindexable; the value is
+  -- generated, so no write path has to maintain it.
+  city_key VARCHAR(100) GENERATED ALWAYS AS (LOWER(TRIM(city))) STORED,
   status ENUM('active', 'inactive', 'busy') DEFAULT 'active',
   rating DECIMAL(3,2) DEFAULT 0.00,
   total_jobs INT DEFAULT 0,
@@ -203,8 +208,9 @@ CREATE TABLE IF NOT EXISTS service_providers (
   joined DATE DEFAULT (CURRENT_DATE),
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   -- Matching looks up active providers in the booking's city on every
-  -- availability check and auto-assignment; without this it is a full scan.
+  -- availability check and auto-assignment; without these it is a full scan.
   KEY idx_service_providers_city_status (city, status),
+  KEY idx_service_providers_city_key_status (city_key, status),
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
@@ -894,6 +900,28 @@ SET @stmt := IF(
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'service_providers'
       AND INDEX_NAME = 'idx_service_providers_city_status') = 0,
   'ALTER TABLE service_providers ADD KEY idx_service_providers_city_status (city, status)',
+  'DO 0');
+PREPARE stmt FROM @stmt; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- Migration: roster matching used to compare LOWER(sp.city) = LOWER(?), which
+-- cannot use an index because the column is wrapped in a function. The
+-- generated city_key lets the same case-insensitive match seek instead; both
+-- the column and its index have to exist before the API is upgraded, so run
+-- `node scripts/migrate-provider-city-key.mjs --apply` (or re-import this file)
+-- first.
+SET @stmt := IF(
+  (SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'service_providers'
+      AND COLUMN_NAME = 'city_key') = 0,
+  'ALTER TABLE service_providers ADD COLUMN city_key VARCHAR(100) GENERATED ALWAYS AS (LOWER(TRIM(city))) STORED',
+  'DO 0');
+PREPARE stmt FROM @stmt; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @stmt := IF(
+  (SELECT COUNT(*) FROM information_schema.STATISTICS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'service_providers'
+      AND INDEX_NAME = 'idx_service_providers_city_key_status') = 0,
+  'ALTER TABLE service_providers ADD KEY idx_service_providers_city_key_status (city_key, status)',
   'DO 0');
 PREPARE stmt FROM @stmt; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 

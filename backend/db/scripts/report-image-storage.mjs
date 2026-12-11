@@ -18,9 +18,18 @@ const pool = require('../dist/core/db').default;
 
 const mb = (bytes) => `${(Number(bytes || 0) / 1024 / 1024).toFixed(2)} MB`;
 
+async function hasImagesTable() {
+  const [[row]] = await pool.query(
+    `SELECT COUNT(*) AS n FROM information_schema.TABLES
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'images'`
+  );
+  return Number(row.n) > 0;
+}
+
 async function imageTotals() {
   const [[totals]] = await pool.query(
-    `SELECT COUNT(*) AS rows,
+    // `rows` is a reserved word in MySQL 8, so the count alias is image_rows.
+    `SELECT COUNT(*) AS image_rows,
             COALESCE(SUM(size_bytes), 0) AS bytes,
             COALESCE(SUM(filename LIKE 'job-%' OR filename LIKE 'visit-%'), 0) AS private_rows,
             COALESCE(SUM(CASE WHEN filename LIKE 'job-%' OR filename LIKE 'visit-%'
@@ -28,7 +37,7 @@ async function imageTotals() {
        FROM images`
   );
   console.log('\n== images table ==');
-  console.log(`rows: ${totals.rows} (${totals.private_rows} private job/visit)`);
+  console.log(`rows: ${totals.image_rows} (${totals.private_rows} private job/visit)`);
   console.log(`stored bytes: ${mb(totals.bytes)} (${mb(totals.private_bytes)} private)`);
 
   const [largest] = await pool.query(
@@ -43,11 +52,17 @@ async function imageTotals() {
 // Anything whose first bytes are "data:image" is a base64 data URI written by
 // hand or by an old tool — the upload routes can never produce one.
 async function base64Images() {
-  const [[blobHits]] = await pool.query(
-    "SELECT COUNT(*) AS n FROM images WHERE CAST(data AS CHAR) LIKE 'data:image%'"
-  );
   console.log('\n== base64 check ==');
-  console.log(`images.data rows starting with 'data:image': ${blobHits.n}`);
+  if (await hasImagesTable()) {
+    const [[blobHits]] = await pool.query(
+      // Compare the blob bytes directly: CAST(data AS CHAR) can fail on
+      // non-UTF8 image bytes, and a real photo is not valid utf8mb4.
+      "SELECT COUNT(*) AS n FROM images WHERE data LIKE 'data:image%'"
+    );
+    console.log(`images.data rows starting with 'data:image': ${blobHits.n}`);
+  } else {
+    console.log("images.data: table missing, nothing to check");
+  }
 
   const [columns] = await pool.query(
     `SELECT TABLE_NAME AS t, COLUMN_NAME AS c, DATA_TYPE AS d
@@ -90,7 +105,10 @@ async function tableSizes() {
 }
 
 async function main() {
-  await imageTotals();
+  // A database that predates the images table (or a fresh schema) must still
+  // produce the rest of the report instead of dying on the first query.
+  if (await hasImagesTable()) await imageTotals();
+  else console.log('\n== images table ==\nmissing — nothing stored through /api/images/upload yet');
   await base64Images();
   await tableSizes();
   console.log('');
@@ -102,7 +120,7 @@ main()
     const hint = code === 'ECONNREFUSED' || code === 'ER_ACCESS_DENIED_ERROR'
       ? ' — check the MYSQL_* values in backend/db/.env (or .env.local) and that MySQL is running'
       : '';
-    console.error(`[report-image-storage] ${code || err?.message || err}${hint}`);
+    console.error(`[report-image-storage] ${code || ''} ${err?.sqlMessage || err?.message || err}${hint}`.trim());
     process.exitCode = 1;
   })
   .finally(() => pool.end());

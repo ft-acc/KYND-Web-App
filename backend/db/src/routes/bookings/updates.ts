@@ -40,7 +40,7 @@ import {
 import { skillTagsForService, providerSupportsServices } from '../../lib/providerSkills';
 import {
   bookingDurationMinutes, providerWorkingHours, isFreeAt,
-  findAvailableProvider, loadProviderSchedule,
+  findAvailableProvider, loadProviderSchedule, PROVIDER_CITY_MATCH,
 } from '../../lib/providerSchedule';
 
 export function register(router: Router) {
@@ -90,7 +90,7 @@ export function register(router: Router) {
                   sp.services, sp.total_jobs, sp.rating
              FROM service_providers sp
              LEFT JOIN vendors v ON v.id = sp.vendor_id
-            WHERE LOWER(sp.city) = LOWER(?) AND sp.status = 'active'
+            WHERE ${PROVIDER_CITY_MATCH} AND sp.status = 'active'
               AND (sp.vendor_id IS NULL OR v.status = 'active')
             ORDER BY sp.id ASC
             FOR UPDATE`,
@@ -481,7 +481,7 @@ export function register(router: Router) {
                 sp.vendor_id, sp.total_jobs, sp.rating
            FROM service_providers sp
            LEFT JOIN vendors v ON v.id = sp.vendor_id
-          WHERE LOWER(sp.city) = LOWER(?) AND sp.status = 'active'
+          WHERE ${PROVIDER_CITY_MATCH} AND sp.status = 'active'
             AND (sp.vendor_id IS NULL OR v.status = 'active')
           ORDER BY sp.id ASC
           FOR UPDATE`,

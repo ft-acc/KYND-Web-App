@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import pool from '../core/db';
 import { skillTagsForService, providerSupportsServices } from '../lib/providerSkills';
-import { parseDurationMinutes, providerWorkingHours, isFreeAt, loadProviderSchedule } from '../lib/providerSchedule';
+import { parseDurationMinutes, providerWorkingHours, isFreeAt, loadProviderSchedule, PROVIDER_CITY_MATCH } from '../lib/providerSchedule';
 import { approvedVendorQuote, VendorPricingError } from '../lib/vendorFinance';
 
 const router = Router();
@@ -94,7 +94,7 @@ router.get('/', async (req, res) => {
       `SELECT sp.id, sp.vendor_id, sp.working_hours, sp.services
        FROM service_providers sp
        LEFT JOIN vendors v ON v.id = sp.vendor_id
-       WHERE LOWER(sp.city) = LOWER(?) AND sp.status = 'active'
+       WHERE ${PROVIDER_CITY_MATCH} AND sp.status = 'active'
          AND (sp.vendor_id IS NULL OR v.status = 'active')`,
       [city]
     );
