@@ -580,6 +580,46 @@ above is a per-unit measurement — one query, one bundle, one request — rathe
 a before-and-after load test. That is enough to say the direction is right and not
 enough to promise a number in a sales deck.
 
+### The same comparison, expressed against `__odler`
+
+Chapter 12 compares the two trees as code. Here is the same comparison as
+performance, and every row is either a file size on disk, a header read off the
+live host, or a query timed on a real MySQL. Nothing is projected:
+
+| | `__odler` (`68f213c`) | current | ratio |
+|---|---|---|---|
+| Storefront JS before first paint | 1,336 KB raw / 308 KB gzip, one chunk | 277 KB raw / 86 KB gzip | 4.8× / 3.6× smaller |
+| JS files shipped | 34, unsplit | 134, route-split | Ionic 1.29 MB now lazy |
+| `GET /api/catalog/services` on the wire | 90,667 bytes, plain | 4,989 bytes, gzip | 18× |
+| The same endpoint's SQL | 1 join per request | 1 join per 30 s per replica | memoised |
+| City roster match | `LOWER(city) = LOWER(?)`, index unusable | `city_key = LOWER(TRIM(?))`, covering seek | 21.8 ms → 0.0142 ms at 50k rows |
+| Provider visits by date | FK index, then filesort | `idx_occurrence_provider`, `Using index` | no filesort |
+| Job photo bytes | stored exactly as uploaded | WebP, 1600 px cap | 80–90% smaller |
+| Evidence it works | no assertions anywhere | 19 scripts, 28 assertions | |
+
+The two size rows are the ones a customer feels, because they are the only rows
+that happen on a phone over 4G before anything is drawn. The API row is the second
+most felt: 90 KB of catalog JSON is not slow to generate, it is slow to *carry*, and
+one `compression()` middleware — added in `fa612dd`, nothing else changed about that
+response — removes 94% of it. The index row is the one that will matter in a year,
+when there are fifty thousand visits instead of none.
+
+One honest caveat I found while checking those headers, which is worth writing down
+because it is the kind of thing that quietly undoes a fix. The backend sends
+`Cache-Control: public, max-age=30, stale-while-revalidate=60` for anonymous
+catalog reads, and the bundled gateway on `127.0.0.1:8080` passes that through
+intact. From the public hostname the same response arrives as
+`Cache-Control: no-store`, so the layer terminating TLS in front of the gateway is
+overriding it. The in-process memo still does its job — the query still runs once
+per 30 s per replica — but the browser-cache half of that commit is currently
+switched off in production. It is a one-line change at the edge, and until it is
+made, do not claim the catalog is cacheable.
+
+And the limit that keeps all of this honest: `__odler` is not deployed, so nobody
+has run both trees against the same traffic. These are per-unit comparisons, not a
+load test, and the production database holds 35 providers and no bookings, which is
+why the index difference had to be shown on a synthetic table.
+
 ---
 
 ## 10. The deploy, step by step, including the part that matters
@@ -768,7 +808,10 @@ The line-count and `SELECT` gaps are not "more code is better". They are what th
 months of product look like: the vendor Partner OS, payouts, statements,
 assignment options, image optimisation, the prerender pipeline, and the tests. The
 old tree is not a worse version of the current one — it is an *earlier* one, with a
-different history, and it will never be fast-forwarded into this one.
+different history, and it will never be fast-forwarded into this one. Chapter 9 has
+the same comparison expressed as numbers you can feel on a phone: 1,336 KB of
+JavaScript against 277 KB, 90 KB of JSON against 5 KB, a full index scan against a
+seek.
 
 So the rule, which I would tape to the monitor: **`__odler` is an archive, not a
 checkout.** Never build from it, never deploy from it, never push from it. If you
