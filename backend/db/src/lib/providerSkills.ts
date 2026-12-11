@@ -1,5 +1,48 @@
 import pool from '../core/db';
 import type { PoolConnection } from 'mysql2/promise';
+import { envInt } from '../core/config';
+import { cached, ttlCache, type TtlCache } from '../core/cache';
+
+// ── Catalog tag caching ─────────────────────────────────────────────────────
+// Each lookup below reads a handful of small catalog tables, but they are not
+// called once per request: `skillRequirementsForJob` runs per job/offer row, so
+// a single vendor page used to issue hundreds of queries (canonicalSkillTags
+// alone unions all three catalog tables). Catalog names only change through
+// Superadmin, so memoise them per process for CATALOG_CACHE_SECONDS — the same
+// window /api/catalog/services uses — with 0 as the "always fresh" escape
+// hatch. Reads through an explicit transaction connection are never cached:
+// that caller wants its own view of the data.
+let tagCache: TtlCache<string[]> | null = null;
+let tagCacheSeconds = -1;
+let nameCache: TtlCache<Map<string, string>> | null = null;
+let nameCacheSeconds = -1;
+
+function catalogCacheSeconds(): number {
+  return envInt('CATALOG_CACHE_SECONDS', 30, 0, 600);
+}
+
+// The TTL is re-read on every call (config must not be pinned at import time),
+// so a changed CATALOG_CACHE_SECONDS rebuilds the store instead of keeping the
+// old window — that also keeps tests that flip the env honest.
+function skillTagCache(): TtlCache<string[]> {
+  const seconds = catalogCacheSeconds();
+  if (!tagCache || tagCacheSeconds !== seconds) {
+    tagCache = ttlCache<string[]>(seconds * 1000, 512);
+    tagCacheSeconds = seconds;
+  }
+  return tagCache;
+}
+
+function catalogNameCache(): TtlCache<Map<string, string>> {
+  const seconds = catalogCacheSeconds();
+  if (!nameCache || nameCacheSeconds !== seconds) {
+    nameCache = ttlCache<Map<string, string>>(seconds * 1000, 1);
+    nameCacheSeconds = seconds;
+  }
+  return nameCache;
+}
+
+const cacheable = (db: unknown): boolean => db === pool;
 
 export function providerSupportsServices(provider: any, serviceTags: string[][]): boolean {
   try {
@@ -19,6 +62,18 @@ export function providerSupportsServices(provider: any, serviceTags: string[][])
  * behaviour should use skillTagsForService instead.
  */
 export async function catalogSkillTagsForService(
+  service: { id?: unknown; name?: unknown },
+  db: typeof pool | PoolConnection = pool
+): Promise<string[]> {
+  if (!cacheable(db)) return loadCatalogSkillTags(service, db);
+  const id = Number(service?.id);
+  const name = String(service?.name || '').trim().toLowerCase();
+  const key = `svc|${Number.isSafeInteger(id) && id > 0 ? id : ''}|${name}`;
+  // Copy on read: the caller owns whatever array it gets back.
+  return [...await cached(skillTagCache(), key, () => loadCatalogSkillTags(service, db))];
+}
+
+async function loadCatalogSkillTags(
   service: { id?: unknown; name?: unknown },
   db: typeof pool | PoolConnection = pool
 ): Promise<string[]> {
@@ -99,6 +154,14 @@ export async function skillTagsForCategory(
 ): Promise<string[]> {
   const name = String(categoryName || '').trim();
   if (!name) return [];
+  if (!cacheable(db)) return loadCategorySkillTags(name, db);
+  return [...await cached(skillTagCache(), `cat|${name.toLowerCase()}`, () => loadCategorySkillTags(name, db))];
+}
+
+async function loadCategorySkillTags(
+  name: string,
+  db: typeof pool | PoolConnection = pool
+): Promise<string[]> {
   const [rows]: any = await db.query(
     `SELECT c.name AS category_name, sc.name AS subcategory_name, s.name AS service_name
        FROM catalog_categories c
@@ -132,14 +195,11 @@ export async function canonicalSkillTags(
     : [];
   if (!list.length) return { tags: [], unknown: [] };
 
-  const [rows]: any = await db.query(
-    `SELECT name FROM catalog_services
-      UNION SELECT name FROM catalog_subcategories
-      UNION SELECT name FROM catalog_categories`
-  );
-  const canon = new Map<string, string>(
-    (rows as any[]).map((r) => [String(r.name).toLowerCase(), String(r.name)])
-  );
+  // One process-wide map of every catalog name, instead of re-reading the whole
+  // catalog for each call (this runs per job row in vendor lists).
+  const canon = cacheable(db)
+    ? await cached(catalogNameCache(), 'catalog-names', () => loadCatalogNames(db))
+    : await loadCatalogNames(db);
 
   const tags: string[] = [];
   const unknown: string[] = [];
@@ -149,6 +209,17 @@ export async function canonicalSkillTags(
     else unknown.push(n);
   }
   return { tags: [...new Set(tags)], unknown };
+}
+
+async function loadCatalogNames(db: typeof pool | PoolConnection = pool): Promise<Map<string, string>> {
+  const [rows]: any = await db.query(
+    `SELECT name FROM catalog_services
+      UNION SELECT name FROM catalog_subcategories
+      UNION SELECT name FROM catalog_categories`
+  );
+  return new Map<string, string>(
+    (rows as any[]).map((r) => [String(r.name).toLowerCase(), String(r.name)])
+  );
 }
 
 /**
