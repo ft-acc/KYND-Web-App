@@ -1,4 +1,5 @@
 import path from 'path';
+import sharp from 'sharp';
 
 type ImageFormat = {
   mime: string;
@@ -67,4 +68,42 @@ export function validateImageUpload(
   );
 
   return format ? { mime: format.mime, extension } : null;
+}
+
+// On-site job/visit photos are stored as blobs in `images` (see routes/images.ts:
+// bytes go to the DB so they survive a redeploy). A phone capture is 2-5MB, so
+// the table — and every dump of it — grows by the raw capture size for photos
+// the app only ever renders in a thumbnail grid. Re-encode to WebP capped at
+// 1600px before the insert: typically 80-90% smaller, still far above any size
+// the vendor/provider UIs display. Falls back to the original bytes whenever
+// re-encoding fails or would not actually save space, and GIFs are passed
+// through untouched because sharp would drop their animation.
+const PHOTO_MAX_EDGE = 1600;
+const PHOTO_WEBP_QUALITY = 78;
+
+export type StoredPhoto = { buffer: Buffer; mime: string; extension: string; size: number };
+
+export async function optimizePhotoUpload(
+  buffer: Buffer,
+  mime: string,
+  extension: string
+): Promise<StoredPhoto> {
+  const original: StoredPhoto = { buffer, mime, extension, size: buffer.length };
+  if (extension === '.gif') return original;
+  try {
+    const encoded = await sharp(buffer)
+      .rotate()
+      .resize({
+        width: PHOTO_MAX_EDGE,
+        height: PHOTO_MAX_EDGE,
+        fit: 'inside',
+        withoutEnlargement: true,
+      })
+      .webp({ quality: PHOTO_WEBP_QUALITY })
+      .toBuffer();
+    if (!encoded.length || encoded.length >= buffer.length) return original;
+    return { buffer: encoded, mime: 'image/webp', extension: '.webp', size: encoded.length };
+  } catch {
+    return original;
+  }
 }

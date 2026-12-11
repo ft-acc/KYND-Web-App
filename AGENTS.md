@@ -58,6 +58,16 @@ are case-sensitive where a macOS checkout is not. Uploads are limited to 5MB,
 so `max_allowed_packet` must exceed that — MySQL 8 defaults to 64MB but XAMPP
 ships with 1MB (raise it in `my.cnf` or larger uploads 500).
 
+`images.data` is a `MEDIUMBLOB` of raw bytes — nothing in the app writes base64.
+A SQL client that renders BLOBs as base64 therefore looks like "base64 in the
+database"; `node scripts/report-image-storage.mjs` (from `backend/db`, after
+`npm run build`) prints the real picture: image row/byte totals, the 10 largest
+rows, every text column that holds an embedded `data:image/…;base64` value, and
+the largest tables. On-site job/visit photos are the bytes that grow without
+bound, so `optimizePhotoUpload()` (`src/lib/imageUpload.ts`) re-encodes them to
+WebP capped at 1600px before the insert (GIFs and anything it cannot shrink are
+stored untouched) — typically 80-90% smaller per photo.
+
 ## API layout
 
 `backend/db` is a plain Express app, not a framework:

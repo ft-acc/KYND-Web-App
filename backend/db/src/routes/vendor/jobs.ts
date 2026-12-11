@@ -4,7 +4,7 @@ import type { PoolConnection } from 'mysql2/promise';
 import pool from '../../core/db';
 import { canSeeVendorMoney, canManageVendorTeam } from '../../core/session';
 import { money, sgtDateTime } from '../../core/values';
-import { validateImageUpload } from '../../lib/imageUpload';
+import { validateImageUpload, optimizePhotoUpload } from '../../lib/imageUpload';
 import { providerSupportsServices, skillRequirementsForJob } from '../../lib/providerSkills';
 import { topUpOccurrences } from '../../lib/occurrences';
 import { recordVendorCompletion, VendorPricingError } from '../../lib/vendorFinance';
@@ -769,12 +769,13 @@ export function register(router: Router) {
       if (!file) return res.status(400).json({ error: 'No photo provided.' });
       const image = validateImageUpload(file.buffer, file.mimetype, file.originalname);
       if (!image) return res.status(400).json({ error: 'Photo content does not match its file type.' });
+      const stored = await optimizePhotoUpload(file.buffer, image.mime, image.extension);
 
       const workId = await ensureVisitWork(visit);
-      const filename = `visit-${visit.id}-${visit.occurrenceKey}-${Date.now()}${image.extension}`;
+      const filename = `visit-${visit.id}-${visit.occurrenceKey}-${Date.now()}${stored.extension}`;
       const [imageResult]: any = await pool.query(
         'INSERT INTO images (filename, mime_type, data, size_bytes) VALUES (?, ?, ?, ?)',
-        [filename, image.mime, file.buffer, file.size]
+        [filename, stored.mime, stored.buffer, stored.size]
       );
       const [photoResult]: any = await pool.query(
         'INSERT INTO booking_visit_photos (visit_work_id, image_id) VALUES (?, ?)',
@@ -1172,11 +1173,12 @@ export function register(router: Router) {
       if (!file) return res.status(400).json({ error: 'No photo provided.' });
       const image = validateImageUpload(file.buffer, file.mimetype, file.originalname);
       if (!image) return res.status(400).json({ error: 'Photo content does not match its file type.' });
+      const stored = await optimizePhotoUpload(file.buffer, image.mime, image.extension);
 
-      const filename = `job-${req.params.id}-${Date.now()}${image.extension}`;
+      const filename = `job-${req.params.id}-${Date.now()}${stored.extension}`;
       const [imageResult]: any = await pool.query(
         'INSERT INTO images (filename, mime_type, data, size_bytes) VALUES (?, ?, ?, ?)',
-        [filename, image.mime, file.buffer, file.size]
+        [filename, stored.mime, stored.buffer, stored.size]
       );
       const [photoResult]: any = await pool.query(
         'INSERT INTO job_photos (job_id, image_id) VALUES (?, ?)',
