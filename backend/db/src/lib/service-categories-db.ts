@@ -1,4 +1,5 @@
 import pool from "../core/db";
+import { sgtDateTime } from "../core/values";
 import mysql from 'mysql2/promise';
 
 export interface ServiceCategory {
@@ -48,7 +49,8 @@ export async function getServiceCategoryById(id: string): Promise<ServiceCategor
 }
 
 export async function createServiceCategory(input: CreateServiceCategoryInput): Promise<ServiceCategory> {
-  const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
+  // DATETIME columns hold Singapore wall-clock time (see src/core/values.ts).
+  const now = sgtDateTime(new Date())!;
   const [result] = await pool.query<mysql.ResultSetHeader>(
     `INSERT INTO service_categories (name, description, createdAt, updatedAt) VALUES (?, ?, ?, ?)`,
     [input.name, input.description, now, now]
@@ -64,7 +66,7 @@ export async function createServiceCategory(input: CreateServiceCategoryInput): 
 }
 
 export async function updateServiceCategory(id: string, input: UpdateServiceCategoryInput): Promise<ServiceCategory | null> {
-  const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
+  const now = sgtDateTime(new Date())!;
   const [result] = await pool.query<mysql.ResultSetHeader>(
     `UPDATE service_categories SET name = ?, description = ?, updatedAt = ? WHERE id = ?`,
     [input.name, input.description, now, id]

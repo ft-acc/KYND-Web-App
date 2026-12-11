@@ -1,4 +1,5 @@
 import pool from "../core/db";
+import { sgtDateTime } from "../core/values";
 import { CityArea, CreateCityAreaInput, UpdateCityAreaInput } from "./types";
 import { RowDataPacket, ResultSetHeader } from "mysql2";
 
@@ -56,7 +57,8 @@ export async function getCityAreaById(id: string): Promise<CityArea | null> {
 export async function createCityArea(
   input: CreateCityAreaInput
 ): Promise<CityArea> {
-  const now = new Date().toISOString().slice(0, 19).replace("T", " ");
+  // DATETIME columns hold Singapore wall-clock time (see src/core/values.ts).
+  const now = sgtDateTime(new Date())!;
   const [result] = await pool.query<ResultSetHeader>(
     "INSERT INTO city_areas (city_id, area_name, pincode, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
     [input.cityId, input.areaName, input.pincode ?? null, input.status, now, now]
@@ -78,7 +80,7 @@ export async function updateCityArea(
   id: string,
   input: UpdateCityAreaInput
 ): Promise<CityArea | null> {
-  const now = new Date().toISOString().slice(0, 19).replace("T", " ");
+  const now = sgtDateTime(new Date())!;
   const [result] = await pool.query<ResultSetHeader>(
     "UPDATE city_areas SET area_name = ?, pincode = ?, status = ?, updated_at = ? WHERE id = ?",
     [input.areaName, input.pincode ?? null, input.status, now, id]

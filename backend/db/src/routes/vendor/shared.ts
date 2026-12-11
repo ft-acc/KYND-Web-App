@@ -156,6 +156,26 @@ export function asSgtDate(d: string): Date {
   return new Date(`${String(d).slice(0, 10)}T00:00:00+08:00`);
 }
 
+// Calendar arithmetic on an SGT wall-clock value. Shifting a "YYYY-MM-DD" by
+// whole days is timezone-free, so it must not go through MySQL one offset at a
+// time (`SELECT DATE_ADD(?, INTERVAL ? WEEK)` inside a loop costs a round trip
+// per iteration) and must not go through `new Date('YYYY-MM-DD')`, which is
+// parsed as UTC midnight and then rendered in whatever zone the process runs in.
+export function addDaysSgt(value: unknown, days: number): string {
+  const raw = value instanceof Date ? sgtDateTime(value) || '' : String(value ?? '');
+  const [y, m, d] = raw.slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return '';
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+/** Day of week for an SGT wall-clock date (0 = Sunday, matching DAYOFWEEK-1). */
+export function wallDow(value: unknown): number {
+  const raw = value instanceof Date ? sgtDateTime(value) || '' : String(value ?? '');
+  const [y, m, d] = raw.slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return 0;
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
 export function dayLabel(d: string): string {
   return asSgtDate(d).toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Singapore' });
 }

@@ -3,7 +3,7 @@ import { Router } from 'express';
 import pool from '../../core/db';
 import { canSeeVendorMoney, canManageVendorTeam } from '../../core/session';
 import { money, sgtDateTime } from '../../core/values';
-import { requireVendorSession, jobSkillState, marketplaceMemberWork } from './shared';
+import { requireVendorSession, jobSkillState, marketplaceMemberWork, addDaysSgt, shortLabel } from './shared';
 
 export function register(router: Router) {
   // Aggregated payload for the Home screen: greeting context, prioritised
@@ -271,8 +271,8 @@ export function register(router: Router) {
           dateBasis: 'activity',
         });
         const earnDay = (v: any) => String(v.completedAt || v.windowStart).slice(0, 10);
-        const lastWeekStart = String(sgtDateTime(new Date(new Date(`${weekStart}T00:00:00+08:00`).getTime() - 7 * 86400000)) || '').slice(0, 10);
-        const weekEndNext = String(sgtDateTime(new Date(new Date(`${weekEnd}T00:00:00+08:00`).getTime() + 86400000)) || '').slice(0, 10);
+        const lastWeekStart = addDaysSgt(weekStart, -7);
+        const weekEndNext = addDaysSgt(weekEnd, 1);
         const in30dSgt = sgtDateTime(new Date(Date.now() + 30 * 86400000)) || '';
 
         const sumNet = (list: any[]) => list.reduce((s, v) => s + (v.net || 0), 0);
@@ -334,12 +334,13 @@ export function register(router: Router) {
 
         const weeks: any[] = [];
         let staffingNote: string | null = null;
+        // One query for the anchor week instead of one per iteration: the four
+        // starts are just +7 days each on an SGT wall-clock date.
+        const [[forecastAnchor]]: any = await pool.query(
+          `SELECT DATE_ADD(DATE_SUB(CURDATE(), INTERVAL WEEKDAY(CURDATE()) DAY), INTERVAL 7 DAY) AS next_monday`
+        );
         for (let i = 0; i < 4; i++) {
-          const [[wk]]: any = await pool.query(
-            `SELECT DATE_ADD(DATE_ADD(DATE_SUB(CURDATE(), INTERVAL WEEKDAY(CURDATE()) DAY), INTERVAL 7 DAY), INTERVAL ? WEEK) AS week_start`,
-            [i]
-          );
-          const weekStartI = wk.week_start;
+          const weekStartI = addDaysSgt(forecastAnchor.next_monday, 7 * i);
           const [[sums]]: any = await pool.query(
             `SELECT COALESCE(SUM(net), 0) AS amount, COUNT(*) AS jobs_count
              FROM jobs
@@ -358,7 +359,7 @@ export function register(router: Router) {
             [vendorId, weekStartI, weekStartI]
           );
           const wsI = String(weekStartI).slice(0, 10);
-          const weI = String(sgtDateTime(new Date(new Date(`${wsI}T00:00:00+08:00`).getTime() + 7 * 86400000)) || '').slice(0, 10);
+          const weI = addDaysSgt(wsI, 7);
           const wkMkt = mktWork.filter((v) => v.status !== 'cancelled' && v.status !== 'completed' && v.windowStart.slice(0, 10) >= wsI && v.windowStart.slice(0, 10) < weI);
           const perDay = new Map<string, number>();
           for (const r of dayRows as any[]) perDay.set(String(r.d).slice(0, 10), Number(r.cnt) || 0);
@@ -369,10 +370,10 @@ export function register(router: Router) {
           const maxJobsPerDay = Math.max(0, ...perDay.values());
           const needsMore = maxJobsPerDay > availableTeam;
           if (needsMore && !staffingNote) {
-            staffingNote = `Week of ${new Date(weekStartI).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' })} needs ${maxJobsPerDay} cleaners a day. You have ${availableTeam} available.`;
+            staffingNote = `Week of ${shortLabel(weekStartI)} needs ${maxJobsPerDay} cleaners a day. You have ${availableTeam} available.`;
           }
           weeks.push({
-            label: new Date(weekStartI).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' }),
+            label: shortLabel(weekStartI),
             weekStart: weekStartI,
             amount: money(Number(sums.amount) + sumNet(wkMkt)),
             jobsCount: (Number(sums.jobs_count) || 0) + wkMkt.length,
@@ -384,7 +385,7 @@ export function register(router: Router) {
       }
 
       return res.json({
-        today: { date: new Date().toISOString().slice(0, 10), jobsCount: todaysJobs.length, done: todayDone, inProgress: todayInProgress, toGo: todayToGo },
+        today: { date: (sgtDateTime(new Date()) || '').slice(0, 10), jobsCount: todaysJobs.length, done: todayDone, inProgress: todayInProgress, toGo: todayToGo },
         needsAttention,
         todaysJobs,
         // Later multi-vendor stage: offersWaiting,

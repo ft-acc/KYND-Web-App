@@ -3,7 +3,7 @@ import { Router } from 'express';
 import pool from '../../core/db';
 import { canSeeVendorMoney } from '../../core/session';
 import { money, sgtDateTime } from '../../core/values';
-import { requireVendorSession, asSgtDate, dayLabel, shortLabel, marketplaceMemberWork, EXPENSE_CATEGORIES } from './shared';
+import { requireVendorSession, asSgtDate, addDaysSgt, wallDow, dayLabel, shortLabel, marketplaceMemberWork, EXPENSE_CATEGORIES } from './shared';
 
 export function register(router: Router) {
   // Money / Overview page: owner-only earnings breakdown computed from `jobs`
@@ -22,9 +22,10 @@ export function register(router: Router) {
 
       // ---- Earned: this week (to date) vs last week same point, and last
       // calendar month vs the month before — both split Kynd/own by `net`
-      // (what the vendor actually keeps, after Kynd's platform fee). All date
-      // boundaries are computed in MySQL (not JS `Date` math) since DATETIME
-      // columns are SGT wall-clock — see AGENTS.md.
+      // (what the vendor actually keeps, after Kynd's platform fee). The
+      // boundaries come from MySQL (DATETIME columns are SGT wall-clock — see
+      // AGENTS.md); offsets from them are plain calendar arithmetic, which the
+      // shared addDaysSgt helper does without a round trip.
       const [[weekBounds]]: any = await pool.query(
         `SELECT CURDATE() AS today, NOW() AS now,
               DATE_SUB(CURDATE(), INTERVAL WEEKDAY(CURDATE()) DAY) AS week_start,
@@ -124,9 +125,8 @@ export function register(router: Router) {
       const weekMap = new Map((weekRows as any[]).map((r) => [String(r.week_start).slice(0, 10), r]));
       const weeklyRevenue: any[] = [];
       for (let i = 7; i >= 0; i--) {
-        const [[wk]]: any = await pool.query(`SELECT DATE_SUB(?, INTERVAL ? WEEK) AS ws`, [weekStart, i]);
-        const ws = String(wk.ws).slice(0, 10);
-        const we = (sgtDateTime(new Date(new Date(`${ws}T00:00:00+08:00`).getTime() + 7 * 86400000)) || '').slice(0, 10);
+        const ws = addDaysSgt(weekStart, -7 * i);
+        const we = addDaysSgt(ws, 7);
         const row = weekMap.get(ws);
         const mktWk = mktWork.reduce((s: number, v: any) => {
           const d = mktDay(v);
@@ -361,10 +361,9 @@ export function register(router: Router) {
       let totalBookedJobs = 0;
 
       for (let i = 0; i < 4; i++) {
-        const [[wk]]: any = await pool.query(`SELECT DATE_ADD(?, INTERVAL ? WEEK) AS week_start`, [nextMonday, i]);
-        const weekStart = wk.week_start;
-        const ws = String(weekStart).slice(0, 10);
-        const we = (sgtDateTime(new Date(new Date(`${ws}T00:00:00+08:00`).getTime() + 7 * 86400000)) || '').slice(0, 10);
+        const weekStart = addDaysSgt(nextMonday, 7 * i);
+        const ws = weekStart;
+        const we = addDaysSgt(ws, 7);
         const mktWeek = mktActive.filter((v: any) => {
           const d = String(v.windowStart).slice(0, 10);
           return d >= ws && d < we;
@@ -384,8 +383,7 @@ export function register(router: Router) {
         // above what's booked vs. the historical weekday average.
         let weeklyAvgTotal = 0;
         for (let d = 0; d < 7; d++) {
-          const [[dow]]: any = await pool.query(`SELECT DAYOFWEEK(DATE_ADD(?, INTERVAL ? DAY)) - 1 AS dow`, [weekStart, d]);
-          weeklyAvgTotal += weekdayAvg.get(Number(dow.dow)) || 0;
+          weeklyAvgTotal += weekdayAvg.get((wallDow(ws) + d) % 7) || 0;
         }
         const high = money(Math.max(booked, weeklyAvgTotal) * 1.15);
         const low = booked;

@@ -1,4 +1,5 @@
 import pool from "../core/db";
+import { sgtDateTime } from "../core/values";
 import { CityRecord, CreateCityInput, UpdateCityInput } from "./types";
 import { RowDataPacket, ResultSetHeader } from "mysql2";
 
@@ -44,7 +45,9 @@ export async function getCityById(id: string): Promise<CityRecord | null> {
 export async function createCity(
   input: CreateCityInput
 ): Promise<CityRecord> {
-  const now = new Date().toISOString().slice(0, 19).replace("T", " ");
+  // DATETIME columns hold Singapore wall-clock time, so the timestamp has to be
+  // formatted in SGT — toISOString() would store UTC and read back 8 hours off.
+  const now = sgtDateTime(new Date())!;
   const [result] = await pool.query<ResultSetHeader>(
     "INSERT INTO cities (cityName, pinCode, serviceCategoryId, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)",
     [input.cityName, input.pinCode, input.serviceCategoryId ?? null, now, now]
@@ -65,7 +68,7 @@ export async function updateCity(
   id: string,
   input: UpdateCityInput
 ): Promise<CityRecord | null> {
-  const now = new Date().toISOString().slice(0, 19).replace("T", " ");
+  const now = sgtDateTime(new Date())!;
   const [result] = await pool.query<ResultSetHeader>(
     "UPDATE cities SET cityName = ?, pinCode = ?, serviceCategoryId = ?, updatedAt = ? WHERE id = ?",
     [input.cityName, input.pinCode, input.serviceCategoryId ?? null, now, id]
