@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import pool from '../lib/mysql';
+import pool from '../core/db';
 import { createCity, deleteCity, getCities, updateCity } from '../lib/cities-db';
 import { getCityAreas } from '../lib/city-areas-db';
 import { CreateCityInput, UpdateCityInput } from '../lib/types';

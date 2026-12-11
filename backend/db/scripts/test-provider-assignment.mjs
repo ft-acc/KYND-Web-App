@@ -9,7 +9,7 @@ import dotenv from 'dotenv';
 dotenv.config({ path: '.env.local', quiet: true });
 dotenv.config({ path: '.env', quiet: true });
 const require = createRequire(import.meta.url);
-const pool = require('../dist/lib/mysql').default;
+const pool = require('../dist/core/db').default;
 const { assignmentContext, saveAssignment } = require('../dist/lib/bookingAssignment');
 const { completeNextOccurrence } = require('../dist/lib/occurrences');
 const { providerSupportsServices } = require('../dist/lib/providerSkills');

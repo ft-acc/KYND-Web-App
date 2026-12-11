@@ -5,8 +5,9 @@ import {
   createServiceCategory,
   updateServiceCategory,
   deleteServiceCategory,
+  type CreateServiceCategoryInput,
+  type UpdateServiceCategoryInput,
 } from '../lib/service-categories-db';
-import { CreateServiceCategoryInput, UpdateServiceCategoryInput } from '../lib/service-category-types';
 
 const router = Router();
 

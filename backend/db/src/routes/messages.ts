@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import pool from '../lib/mysql';
-import { getSession } from '../http/session';
-import { hasAdminAccess } from '../lib/auth';
-import { sgtDateTime } from '../lib/sgt';
+import pool from '../core/db';
+import { getSession } from '../core/session';
+import { hasAdminAccess } from '../core/session';
+import { sgtDateTime } from '../core/values';
 
 const router = Router();
 

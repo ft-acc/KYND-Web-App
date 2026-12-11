@@ -1,5 +1,5 @@
 import type { Pool } from 'mysql2/promise';
-import pool from './mysql';
+import pool from '../core/db';
 import { retrievePaymentIntent } from './airwallex';
 
 type Db = Pick<Pool, 'query'>;

@@ -1,9 +1,9 @@
-import pool from './mysql';
+import pool from '../core/db';
 import type { PoolConnection } from 'mysql2/promise';
 import {
   PLANNED_OCCURRENCES, anchorWallMs, nextWeekdayVisits, recurrenceOffsetDays, type Recurrence,
 } from './recurrence';
-import { sgtDateTime } from './sgt';
+import { sgtDateTime } from '../core/values';
 import { inheritVisitFinancials, recordVendorCompletion } from './vendorFinance';
 import { verifyStoredCardPayment } from './paymentVerification';
 import { awardReferralRewardOnCompletion } from './referrals';

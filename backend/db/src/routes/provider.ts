@@ -1,12 +1,12 @@
 import { Router } from 'express';
-import pool from '../lib/mysql';
-import { hasAdminAccess } from '../lib/auth';
-import { getSession } from '../http/session';
+import pool from '../core/db';
+import { hasAdminAccess } from '../core/session';
+import { getSession } from '../core/session';
 import { withOccurrences, completeNextOccurrence } from '../lib/occurrences';
-import { sgtDateTime } from '../lib/sgt';
+import { sgtDateTime } from '../core/values';
 import type { PoolConnection } from 'mysql2/promise';
 import { recordVendorCompletion, VendorPricingError } from '../lib/vendorFinance';
-import { isAllowedBookingStatusTransition } from '../lib/bookingStatus';
+import { isAllowedBookingStatusTransition } from '../core/values';
 import { awardReferralRewardOnCompletion } from '../lib/referrals';
 
 const router = Router();

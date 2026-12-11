@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import pool from '../lib/mysql';
+import pool from '../core/db';
 import { skillTagsForService, providerSupportsServices } from '../lib/providerSkills';
 import { parseDurationMinutes, providerWorkingHours, isFreeAt, loadProviderSchedule } from '../lib/providerSchedule';
 import { approvedVendorQuote, VendorPricingError } from '../lib/vendorFinance';

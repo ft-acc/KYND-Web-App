@@ -1,7 +1,5 @@
-import { parseSgt } from './sgt';
-import { normalizePhoneToE164 } from './phone';
-
-const WHATSAPP_API_URL = `https://graph.facebook.com/v19.0/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`;
+import { parseSgt } from '../core/values';
+import { normalizePhoneToE164 } from '../core/values';
 
 interface BookingDetails {
   bookingId: string;
@@ -37,19 +35,22 @@ async function sendWhatsAppText(
   const phone = e164Phone.slice(1);
 
   try {
-    const response = await fetch(WHATSAPP_API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        messaging_product: 'whatsapp',
-        to: phone,
-        type: 'text',
-        text: { body },
-      }),
-    });
+    const response = await fetch(
+      `https://graph.facebook.com/v19.0/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          to: phone,
+          type: 'text',
+          text: { body },
+        }),
+      }
+    );
 
     const data = await response.json();
 

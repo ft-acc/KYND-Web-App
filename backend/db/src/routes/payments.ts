@@ -3,11 +3,11 @@ import {
   cancelPaymentIntent, createPaymentIntent, paymentCurrency,
   AirwallexConfigError, retrievePaymentIntent, verifyWebhookSignature,
 } from '../lib/airwallex';
-import { requireCustomerSession } from '../http/session';
+import { requireCustomerSession } from '../core/session';
 import { priceOrder, PricingError } from '../lib/pricing';
 import { paymentIntentBelongsToUser } from '../lib/paymentVerification';
-import { validatePaymentReturnUrl } from '../lib/paymentReturnUrl';
-import pool from '../lib/mysql';
+import { validatePaymentReturnUrl } from '../core/values';
+import pool from '../core/db';
 import { findPaidUnbookedCheckout, saveCheckoutSnapshot } from '../lib/paymentCheckouts';
 import {
   getFirstBookingDiscountReservation,
@@ -201,7 +201,7 @@ router.post('/create-intent', async (req, res) => {
 
     const intent = await createPaymentIntent({
       amount: priced.total,
-      currency: paymentCurrency,
+      currency: paymentCurrency(),
       merchantOrderId: bookingId,
       customerId: airwallexCustomerId || undefined,
       metadata: {

@@ -1,8 +1,11 @@
 import { createHash } from 'crypto';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import pool from '../lib/mysql';
+import pool from './db';
 
-type RateLimitPolicy = {
+// Fixed-window rate limiting backed by MySQL, so every API process shares one
+// counter. Policies are keyed by method + normalized path.
+
+export type RateLimitPolicy = {
   name: string;
   method: string;
   path: RegExp;
@@ -46,10 +49,7 @@ const databaseStore: RateLimitStore = {
        ON DUPLICATE KEY UPDATE hit_count = hit_count + 1`,
       [key, expiresAtSeconds]
     );
-    const [rows] = await pool.query(
-      'SELECT hit_count FROM api_rate_limits WHERE bucket_key = ?',
-      [key]
-    );
+    const [rows] = await pool.query('SELECT hit_count FROM api_rate_limits WHERE bucket_key = ?', [key]);
 
     // Opportunistically prune expired buckets without adding a scheduled job.
     if (Math.random() < 0.01) {
@@ -68,8 +68,8 @@ export function createSharedRateLimit(
     // Express routing is case-insensitive and allows repeated trailing slashes;
     // normalize before matching so /auth/LOGIN or /auth/login// cannot bypass limits.
     const normalizedPath = req.path.toLowerCase().replace(/\/+$/, '') || '/';
-    const policy = policies.find((item) =>
-      item.method === req.method.toUpperCase() && item.path.test(normalizedPath)
+    const policy = policies.find(
+      (item) => item.method === req.method.toUpperCase() && item.path.test(normalizedPath)
     );
     if (!policy) return next();
 

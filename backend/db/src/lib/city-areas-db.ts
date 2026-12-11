@@ -1,4 +1,4 @@
-import pool from "./mysql";
+import pool from "../core/db";
 import { CityArea, CreateCityAreaInput, UpdateCityAreaInput } from "./types";
 import { RowDataPacket, ResultSetHeader } from "mysql2";
 

@@ -6,8 +6,9 @@ import {
   getServiceSubcategoryById,
   slugify,
   updateServiceSubcategory,
+  type CreateServiceSubcategoryInput,
+  type UpdateServiceSubcategoryInput,
 } from '../lib/service-subcategories-db';
-import { CreateServiceSubcategoryInput, UpdateServiceSubcategoryInput } from '../lib/service-subcategory-types';
 
 const router = Router();
 

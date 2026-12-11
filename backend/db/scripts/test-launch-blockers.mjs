@@ -4,12 +4,12 @@ import test from 'node:test';
 
 process.env.SESSION_SECRET = 'launch-blocker-test-secret';
 const require = createRequire(import.meta.url);
-const { createSessionToken } = require('../dist/lib/auth');
+const { createSessionToken } = require('../dist/core/session');
 const {
   apiAuthGate,
   requireCustomerSession,
   requireCustomerOrAdminSession,
-} = require('../dist/http/session');
+} = require('../dist/core/session');
 const { priceOrder, PricingError } = require('../dist/lib/pricing');
 const { computePartnerCostFromRule } = require('../dist/lib/pricingRules');
 const { isReviewableBooking } = require('../dist/routes/reviews');

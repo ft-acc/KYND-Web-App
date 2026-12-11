@@ -1,13 +1,13 @@
 // Run after `npm run build` with `node --test scripts/test-admin-bootstrap.mjs`.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import test from 'node:test';
 
 const require = createRequire(import.meta.url);
-const { validateProductionConfig } = require('../dist/lib/runtimeConfig');
+const { validateProductionConfig } = require('../dist/core/config');
 const repoRoot = resolve(fileURLToPath(new URL('../../../', import.meta.url)));
 
 test('production refuses the retired public admin-bootstrap switch', () => {
@@ -31,7 +31,14 @@ test('production refuses the retired public admin-bootstrap switch', () => {
 
 test('admin SPA and signup API contain no public admin creation path', () => {
   const app = readFileSync(resolve(repoRoot, 'admin/src/App.jsx'), 'utf8');
-  const auth = readFileSync(resolve(repoRoot, 'backend/db/src/routes/auth.ts'), 'utf8');
+  // The auth router is split across src/routes/auth/*; scan the whole module.
+  const authDir = resolve(repoRoot, 'backend/db/src/routes/auth');
+  const auth = [
+    resolve(repoRoot, 'backend/db/src/routes/auth.ts'),
+    ...readdirSync(authDir).map((file) => resolve(authDir, file)),
+  ]
+    .map((file) => readFileSync(file, 'utf8'))
+    .join('\n');
   assert.doesNotMatch(app, /secret-signup|pages\/Signup/);
   assert.doesNotMatch(auth, /ADMIN_SIGNUP_SECRET|assignedRole\s*=\s*['"]super_admin['"]/);
   assert.match(auth, /hasOwnProperty\.call\(body, ['"]secret['"]\)/);

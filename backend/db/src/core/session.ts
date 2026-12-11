@@ -1,14 +1,141 @@
 import type { NextFunction, Request, Response } from 'express';
-import {
-  SESSION_COOKIE_NAME,
-  SESSION_MAX_AGE_SECONDS,
-  createSessionToken,
-  hasAdminAccess,
-  verifySessionToken,
-  type SessionPayload,
-} from '../lib/auth';
-import pool from '../lib/mysql';
-import { isOriginAllowed } from './cors';
+import pool, { type Queryable } from './db';
+import { env, isOriginAllowed, isProduction, requireSecret } from './config';
+
+// Signed session tokens (HMAC-SHA256 via Web Crypto), the httpOnly cookies that
+// carry them, and the middleware that gates every /api route.
+
+const encoder = new TextEncoder();
+
+export const SESSION_COOKIE_NAME = 'admin_session';
+export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 8; // 8 hours
+
+// Roles permitted to access the admin panel/API. `super_admin` is the top tier.
+export const ADMIN_ROLES = ['super_admin', 'admin'] as const;
+
+export function hasAdminAccess(role: string | undefined | null): boolean {
+  return !!role && (ADMIN_ROLES as readonly string[]).includes(role);
+}
+
+// Seats on a vendor (partner company) Partner OS account. `vendor_owner` sees
+// everything including money; `vendor_manager` is the same minus money screens;
+// `vendor_field` is a worker's own mobile-first view of their jobs.
+export const VENDOR_ROLES = ['vendor_owner', 'vendor_manager', 'vendor_field'] as const;
+
+export function isVendorRole(role: string | undefined | null): boolean {
+  return !!role && (VENDOR_ROLES as readonly string[]).includes(role);
+}
+
+export function canSeeVendorMoney(role: string | undefined | null): boolean {
+  return role === 'vendor_owner';
+}
+
+// Desk seats (owner/manager) manage the team roster; a field seat is a worker
+// viewing their own jobs and has no reason to add/edit teammates.
+export function canManageVendorTeam(role: string | undefined | null): boolean {
+  return role === 'vendor_owner' || role === 'vendor_manager';
+}
+
+export interface SessionPayload {
+  id: number;
+  email: string;
+  role: string;
+  exp: number; // unix seconds
+  // Incremented in the account table to invalidate every previously issued token.
+  sv: number;
+  // Present only for vendor sessions (vendor_owner/vendor_manager/vendor_field).
+  vendorId?: number;
+  // Present only for vendor_field sessions, linking the seat to its worker row.
+  providerId?: number;
+  name?: string;
+}
+
+// The HMAC key is derived once per secret; re-importing it on every request was
+// pure overhead on the hottest path in the API.
+let cachedKey: { secret: string; key: Promise<CryptoKey> } | undefined;
+
+function getKey(): Promise<CryptoKey> {
+  const secret = requireSecret('SESSION_SECRET');
+  if (cachedKey?.secret === secret) return cachedKey.key;
+  const key = crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign', 'verify']
+  );
+  cachedKey = { secret, key };
+  return key;
+}
+
+function base64UrlEncode(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlDecode(str: string): Uint8Array {
+  let normalized = str.replace(/-/g, '+').replace(/_/g, '/');
+  while (normalized.length % 4) normalized += '=';
+  const binary = atob(normalized);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+export async function createSessionToken(
+  user: {
+    id: number;
+    email: string;
+    role: string;
+    sessionVersion?: number;
+    vendorId?: number;
+    providerId?: number;
+    name?: string;
+  },
+  maxAgeSeconds: number = SESSION_MAX_AGE_SECONDS
+): Promise<string> {
+  const payload: SessionPayload = {
+    id: user.id,
+    email: user.email,
+    role: user.role,
+    exp: Math.floor(Date.now() / 1000) + maxAgeSeconds,
+    sv: user.sessionVersion ?? 1,
+    ...(user.vendorId !== undefined ? { vendorId: user.vendorId } : {}),
+    ...(user.providerId !== undefined ? { providerId: user.providerId } : {}),
+    ...(user.name !== undefined ? { name: user.name } : {}),
+  };
+  const payloadB64 = base64UrlEncode(encoder.encode(JSON.stringify(payload)));
+  const signature = await crypto.subtle.sign('HMAC', await getKey(), encoder.encode(payloadB64));
+  return `${payloadB64}.${base64UrlEncode(new Uint8Array(signature))}`;
+}
+
+export async function verifySessionToken(
+  token: string | undefined | null
+): Promise<SessionPayload | null> {
+  if (!token) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payloadB64, signatureB64] = parts;
+
+  try {
+    const valid = await crypto.subtle.verify(
+      'HMAC',
+      await getKey(),
+      base64UrlDecode(signatureB64) as unknown as BufferSource,
+      encoder.encode(payloadB64)
+    );
+    if (!valid) return null;
+
+    const payload = JSON.parse(
+      new TextDecoder().decode(base64UrlDecode(payloadB64))
+    ) as SessionPayload;
+    if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -83,8 +210,6 @@ export function hasValidCsrfOrigin(req: Pick<Request, 'method' | 'headers' | 'co
   return typeof origin === 'string' && isOriginAllowed(origin);
 }
 
-type Queryable = Pick<typeof pool, 'query'>;
-
 export async function validateSessionVersion(
   session: SessionPayload | null,
   db: Queryable = pool
@@ -119,14 +244,15 @@ export async function validateSessionVersion(
   if (!allowedStatuses.includes(String(account.status))) return null;
   if (session.role.startsWith('vendor_')) {
     if (account.vendor_status !== 'active') return null;
-    if (session.role === 'vendor_field' && !['active', 'busy'].includes(account.provider_status)) return null;
+    if (session.role === 'vendor_field' && !['active', 'busy'].includes(account.provider_status)) {
+      return null;
+    }
   }
   return session;
 }
 
 export async function getSession(req: Request): Promise<SessionPayload | null> {
-  const signed = await verifySessionToken(getSessionToken(req));
-  return validateSessionVersion(signed);
+  return validateSessionVersion(await verifySessionToken(getSessionToken(req)));
 }
 
 export async function requireCustomerSession(
@@ -165,35 +291,31 @@ export async function requireCustomerOrAdminSession(
   next();
 }
 
-export function setSessionCookie(res: Response, token: string, role?: string): void {
-  const sameSite = process.env.SESSION_COOKIE_SAME_SITE?.toLowerCase() || 'lax';
-  const secure = process.env.NODE_ENV === 'production' || process.env.SESSION_COOKIE_SECURE === 'true';
-  res.cookie(cookieNameForRole(role), token, {
+function cookieOptions(maxAgeSeconds: number) {
+  const sameSite = (env('SESSION_COOKIE_SAME_SITE', 'lax').toLowerCase() || 'lax') as
+    | 'lax'
+    | 'strict'
+    | 'none';
+  return {
     httpOnly: true,
-    sameSite: sameSite as 'lax' | 'strict' | 'none',
-    secure: sameSite === 'none' || secure,
+    sameSite,
+    secure: sameSite === 'none' || isProduction() || env('SESSION_COOKIE_SECURE') === 'true',
     path: '/',
-    maxAge: SESSION_MAX_AGE_SECONDS * 1000,
-  });
+    maxAge: maxAgeSeconds * 1000,
+  };
+}
+
+export function setSessionCookie(res: Response, token: string, role?: string): void {
+  res.cookie(cookieNameForRole(role), token, cookieOptions(SESSION_MAX_AGE_SECONDS));
 }
 
 export function clearSessionCookie(res: Response, role?: string): void {
-  const sameSite = process.env.SESSION_COOKIE_SAME_SITE?.toLowerCase() || 'lax';
-  res.cookie(cookieNameForRole(role), '', {
-    httpOnly: true,
-    sameSite: sameSite as 'lax' | 'strict' | 'none',
-    secure: sameSite === 'none' || process.env.NODE_ENV === 'production' || process.env.SESSION_COOKIE_SECURE === 'true',
-    path: '/',
-    maxAge: 0,
-  });
+  res.cookie(cookieNameForRole(role), '', cookieOptions(0));
 }
 
 // Re-issue the cookie with a fresh expiry so actively browsing admins are not
 // silently logged out mid-session (sliding session).
-export async function refreshSessionCookie(
-  res: Response,
-  session: SessionPayload
-): Promise<void> {
+export async function refreshSessionCookie(res: Response, session: SessionPayload): Promise<void> {
   const token = await createSessionToken({
     id: session.id,
     email: session.email,
@@ -207,8 +329,8 @@ export async function refreshSessionCookie(
 }
 
 // Endpoints the public customer storefront legitimately needs without an admin
-// session. Everything else under /api is admin-only. Paths here are relative to
-// the /api mount point (i.e. what `req.path` is inside the API router).
+// session. Everything else under /api is admin-only. Paths are relative to the
+// /api mount point (i.e. what `req.path` is inside the API router).
 function isPublicApi(pathname: string, method: string): boolean {
   // Auth flows validate credentials themselves.
   if (pathname.startsWith('/auth/')) return true;
@@ -217,10 +339,10 @@ function isPublicApi(pathname: string, method: string): boolean {
   if (pathname.startsWith('/provider/')) return true;
   // Vendor Partner OS APIs are gated by the route handlers themselves (vendor roles).
   if (pathname.startsWith('/vendor/')) return true;
-  // Providers can send and read messages for their assigned bookings; the route verifies
-  // provider_id before allowing access.
+  // Providers can send and read messages for their assigned bookings; the route
+  // verifies provider_id before allowing access.
   if (pathname.startsWith('/messages/')) return true;
-  // Customers can list their conversations and get unread count for notifications
+  // Customers can list their conversations and get unread count for notifications.
   if (pathname === '/messages' || pathname === '/messages/unread-count') return true;
 
   // Machine-to-machine endpoints for the cron dispatcher. There is no session to
@@ -257,8 +379,8 @@ function isPublicApi(pathname: string, method: string): boolean {
   return false;
 }
 
-// Gate mounted in front of the API router. Mirrors what Next.js middleware.ts
-// used to do: public allowlist, then a valid session, then an admin role.
+// Gate mounted in front of the API router: public allowlist, then a valid
+// session, then an admin role.
 export async function apiAuthGate(req: Request, res: Response, next: NextFunction) {
   // Cookie-authenticated writes require a trusted browser Origin. Non-browser
   // clients must use the explicit Bearer authentication path instead.
@@ -289,7 +411,9 @@ export async function apiAuthGate(req: Request, res: Response, next: NextFunctio
     if (req.method === 'PATCH' && /^\/bookings\/[^/]+$/.test(pathname)) return next();
     // Customers can move/skip a single visit of their own recurring booking;
     // the route verifies ownership before touching the occurrence.
-    if (req.method === 'PATCH' && /^\/bookings\/[^/]+\/occurrences\/[^/]+$/.test(pathname)) return next();
+    if (req.method === 'PATCH' && /^\/bookings\/[^/]+\/occurrences\/[^/]+$/.test(pathname)) {
+      return next();
+    }
     // Checkout: create/verify payment intents (handlers also check session).
     if (pathname === '/payments/quote' && req.method === 'POST') return next();
     if (pathname === '/payments/create-intent' && req.method === 'POST') return next();
@@ -309,3 +433,7 @@ export async function apiAuthGate(req: Request, res: Response, next: NextFunctio
   await refreshSessionCookie(res, session);
   return next();
 }
+
+
+
+

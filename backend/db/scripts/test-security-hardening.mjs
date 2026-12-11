@@ -10,8 +10,8 @@ const { isAuthorizedCaller } = require('../dist/routes/internal');
 const {
   apiAuthGate,
   VENDOR_SESSION_COOKIE_NAME,
-} = require('../dist/http/session');
-const { createSessionToken, SESSION_COOKIE_NAME } = require('../dist/lib/auth');
+} = require('../dist/core/session');
+const { createSessionToken, SESSION_COOKIE_NAME } = require('../dist/core/session');
 const authRouter = require('../dist/routes/auth').default;
 const vendorRouter = require('../dist/routes/vendor').default;
 
@@ -190,7 +190,7 @@ test('vendor photo endpoints reject unauthenticated requests with 401', async ()
 
 test('vendor_field role is blocked from creating jobs and viewing other teammates profiles', async () => {
   const prevSecret = process.env.SESSION_SECRET;
-  const pool = require('../dist/lib/mysql').default;
+  const pool = require('../dist/core/db').default;
   const origQuery = pool.query;
   try {
     process.env.SESSION_SECRET = 'test-secret-for-unit-tests-at-least-32-chars';

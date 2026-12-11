@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -99,11 +99,17 @@ test('payment retry lookup is scoped to both the customer and payment intent', a
 
 test('booking creation replays an existing paid booking instead of duplicating or rejecting it', () => {
   const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-  const source = readFileSync(
+  // The bookings router is split across src/routes/bookings/*; scan the whole module.
+  const bookingsDir = path.join(projectRoot, 'backend/db/src/routes/bookings');
+  const source = [
     path.join(projectRoot, 'backend/db/src/routes/bookings.ts'),
-    'utf8'
-  );
-  const route = source.slice(source.indexOf("router.post('/', requireCustomerSession"));
+    ...readdirSync(bookingsDir).map((file) => path.join(bookingsDir, file)),
+  ]
+    .map((file) => readFileSync(file, 'utf8'))
+    .join('\n');
+  const routeStart = source.indexOf("router.post('/', requireCustomerSession");
+  const nextRoute = source.indexOf("router.get('/',", routeStart);
+  const route = source.slice(routeStart, nextRoute > routeStart ? nextRoute : undefined);
   assert.ok(route.indexOf('existingCardBookingResponse(') < route.indexOf('await priceOrder('));
   assert.equal(
     (route.match(/if \(existing\) return res\.status\(200\)\.json\(existing\)/g) || []).length,

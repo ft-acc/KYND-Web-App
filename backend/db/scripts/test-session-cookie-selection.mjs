@@ -10,7 +10,7 @@ const {
   PROVIDER_SESSION_COOKIE_NAME,
   VENDOR_SESSION_COOKIE_NAME,
   getSessionToken,
-} = require('../dist/http/session');
+} = require('../dist/core/session');
 
 const request = (originalUrl, role, cookies) => {
   const headers = role ? { 'x-helpr-expected-role': role } : {};

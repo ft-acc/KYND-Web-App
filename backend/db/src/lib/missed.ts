@@ -1,4 +1,4 @@
-import pool from './mysql';
+import pool from '../core/db';
 
 // "Missed" = the visit's slot passed by more than a grace window and nobody
 // marked it done. `missed_notified_at` mirrors `notified_at`: it records that

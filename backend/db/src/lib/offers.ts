@@ -1,15 +1,10 @@
 // Retained for the later multi-vendor stage. Booking fan-out, inbox routes,
 // expiry cron, demo seeding and UI entry points are currently commented out.
-import pool from './mysql';
-import { sgtDateTime } from './sgt';
+import pool from '../core/db';
+import { money, sgtDateTime } from '../core/values';
 
 const DEFAULT_EXPIRY_MINUTES = 30;
 const DEFAULT_FEE_PCT = 15;
-
-function money(n: any): number {
-  const v = Number(n);
-  return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0;
-}
 
 type FanOutInput = {
   bookingDbId: number;

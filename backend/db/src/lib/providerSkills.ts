@@ -1,4 +1,4 @@
-import pool from './mysql';
+import pool from '../core/db';
 import type { PoolConnection } from 'mysql2/promise';
 
 export function providerSupportsServices(provider: any, serviceTags: string[][]): boolean {

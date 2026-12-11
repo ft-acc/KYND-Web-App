@@ -4,17 +4,27 @@
 import 'express-async-errors';
 import express from 'express';
 import cookieParser from 'cookie-parser';
+import dotenv from 'dotenv';
 import path from 'path';
-import { corsMiddleware } from './http/cors';
-import { apiAuthGate } from './http/session';
-import { createSharedRateLimit } from './http/rateLimit';
+import { corsMiddleware, validateProductionConfig } from './core/config';
+import { apiAuthGate } from './core/session';
+import { createSharedRateLimit } from './core/rateLimit';
 import apiRouter from './routes';
-import pool from './lib/mysql';
+import pool, { getPool } from './core/db';
 import { serveStoredImage } from './routes/images';
-import { validateProductionConfig } from './lib/runtimeConfig';
 
 const projectRoot = path.join(__dirname, '..');
+// Load configuration before anything reads process.env — the checks below and
+// every request-time read in src/lib. `.env.local` wins over `.env`; both are
+// optional. No module may capture env values at import time (the module graph
+// is evaluated before this runs), which is why the libs read process.env inside
+// their functions.
+dotenv.config({ path: path.join(projectRoot, '.env.local') });
+dotenv.config({ path: path.join(projectRoot, '.env') });
 validateProductionConfig();
+// Build the pool now so a bad MYSQL_* configuration fails at boot instead of on
+// the first request (creating a pool does not open a connection).
+getPool();
 
 const app = express();
 

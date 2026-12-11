@@ -306,7 +306,7 @@ dev origins are always allowed, so only production hosts belong here:
 ALLOWED_ORIGINS=https://admin.helpr.example.com,https://super.helpr.example.com
 ```
 
-(The allowlist lives in `backend/db/src/http/cors.ts`; it reads this variable at
+(The allowlist lives in `backend/db/src/core/config.ts`; it reads this variable at
 startup, so no code change is needed.)
 
 ### 2. Build the admin with a production API base

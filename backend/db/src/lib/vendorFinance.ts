@@ -1,5 +1,6 @@
-import pool from './mysql';
+import pool from '../core/db';
 import type { PoolConnection } from 'mysql2/promise';
+import { roundMoney } from '../core/values';
 
 type Database = typeof pool | PoolConnection;
 
@@ -7,8 +8,10 @@ export class VendorPricingError extends Error {
   status = 409;
 }
 
+// Vendor rates are stored to the cent; the epsilon nudge keeps 1.005-style
+// values from rounding down to 1.00.
 export function money(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
+  return roundMoney(value + Number.EPSILON);
 }
 
 export function vendorAmounts(vendorPrice: number) {

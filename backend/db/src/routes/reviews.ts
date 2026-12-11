@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import pool from '../lib/mysql';
-import { requireCustomerSession } from '../http/session';
+import pool from '../core/db';
+import { requireCustomerSession } from '../core/session';
 
 const router = Router();
 router.use(requireCustomerSession);

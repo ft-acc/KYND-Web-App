@@ -1,27 +1,8 @@
-import pool from './mysql';
+import pool from '../core/db';
 import type { Pool } from 'mysql2/promise';
+import { minutesFromTime, roundMoney, safeJson } from '../core/values';
 
 const DEFAULT_MARKUP_PCT = 30;
-
-function roundMoney(n: number) {
-  return Math.round(n * 100) / 100;
-}
-
-function safeJson(value: unknown, fallback: unknown = null) {
-  if (value === null || value === undefined) return fallback;
-  if (typeof value !== 'string') return value;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return fallback;
-  }
-}
-
-function minutesFromTime(t: string) {
-  const [h, m] = t.split(':').map(Number);
-  if (Number.isNaN(h) || Number.isNaN(m)) return null;
-  return h * 60 + m;
-}
 
 function resolveHourlyRate(params: any, startTime: string) {
   const schedule = Array.isArray(params?.rate_schedule) ? params.rate_schedule : null;

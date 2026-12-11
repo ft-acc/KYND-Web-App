@@ -10,7 +10,7 @@ import dotenv from 'dotenv';
 dotenv.config({ path: '.env.local' });
 dotenv.config({ path: '.env' });
 const require = createRequire(import.meta.url);
-const pool = require('../dist/lib/mysql').default;
+const pool = require('../dist/core/db').default;
 const { claimLockedVendorOffer, lockVendorOffer } = require('../dist/lib/vendorOffers');
 
 async function acceptOffer(vendorId, offerId) {

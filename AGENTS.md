@@ -64,16 +64,32 @@ ships with 1MB (raise it in `my.cnf` or larger uploads 500).
 
 - `src/server.ts` — bootstrap (dotenv, CORS, cookie-parser, JSON body, static
   `public/`, `app.use('/api', apiAuthGate, apiRouter)`).
-- `src/http/session.ts` — session cookie/bearer helpers **and** `apiAuthGate`,
-  which holds the public-endpoint allowlist and the admin-role check. Adding a
-  route that the storefront calls anonymously means adding it there too,
-  otherwise it 401s.
-- `src/http/cors.ts` — origin allowlist (`ALLOWED_ORIGINS` + any localhost port
+- `src/core/*` — the whole foundation, five files:
+  `config.ts` (every env read, `validateProductionConfig`, the CORS origin
+  allowlist), `db.ts` (the single lazily-built mysql2 pool plus `query` / `one` /
+  `exec` / `tx` / `withLock`), `session.ts` (signed tokens, the httpOnly cookies
+  **and** `apiAuthGate`), `rateLimit.ts` (fixed-window policies) and `values.ts`
+  (SGT helpers, phone normalisation, booking-status machine, payment return URL,
+  plus the shared `roundMoney` / `money` / `slugify` / `safeJson` /
+  `parseJsonColumn` / `minutesFromTime` helpers — never re-declare them locally).
+  Nothing may read `process.env` at import time — `server.ts` calls `dotenv`
+  before `validateProductionConfig()`, i.e. after the module graph is evaluated,
+  so config is read lazily inside functions.
+- `src/core/session.ts` — `apiAuthGate` holds the public-endpoint allowlist and
+  the admin-role check. Adding a route that the storefront calls anonymously
+  means adding it there too, otherwise it 401s.
+- `src/core/config.ts` — origin allowlist (`ALLOWED_ORIGINS` + any localhost port
   outside production).
 - `src/routes/*.ts` — one router per resource, all mounted in `src/routes/index.ts`.
   Paths inside a router are relative to its mount point. Register literal paths
   (`/by-name/:name`, `/create-intent`) before `/:id`.
-- `src/lib/*` — DB pool, session signing, MySQL helpers, WhatsApp, Airwallex.
+- The biggest routers are folders: `src/routes/{vendor,auth,bookings,catalog,vendors}.ts`
+  are ~20-line assemblers that call `register(router)` from
+  `src/routes/<name>/*` (`shared.ts` holds the shared helpers). Every part
+  registers on the **same** Router instance, so the mounted path, registration
+  order and `router.stack` are unchanged — the test scripts introspect `stack`
+  by exact path, so do not convert these to `router.use(subRouter)`.
+- `src/lib/*` — MySQL-backed helpers (pricing, payouts, WhatsApp, Airwallex, …).
 - `express-async-errors` is imported in `server.ts` so a rejected promise in an
   async handler becomes a 500 instead of a hung request.
 
@@ -89,12 +105,12 @@ is written for **MySQL 8**, where:
 - expression defaults need parentheses: `DEFAULT (CURRENT_DATE)`.
 
 `mysql` aborts on the first error, so a mistake leaves a half-created schema that
-surfaces as `500`s from `/api/*`. A clean import creates **45 tables**.
+surfaces as `500`s from `/api/*`. A clean import creates **51 tables**.
 
 `DATETIME` columns hold **Singapore wall-clock time**, but mysql2 hands them back
 as JS `Date`s built in the *process* timezone. Doing date maths on such a value
 and writing it back silently shifts it by the local↔SGT offset. Use
-`src/lib/sgt.ts` (`sgtDateTime` to write, `parseSgt` to read) and select
+`src/core/values.ts` (`sgtDateTime` to write, `parseSgt` to read) and select
 `DATE_FORMAT(col, '%Y-%m-%d %H:%i:%s')` when a date has to survive a round trip —
 `src/lib/occurrences.ts` does both. Note the frontends' own `toSgtIso`/`parseSgt`
 helpers assume a bare (offset-less) string, so a raw `Date` reaching them via JSON
@@ -299,7 +315,8 @@ today is the Home-screen slice:
   `superadmin/src/pages/VendorPayouts.tsx`.
 - `POST /api/auth/vendor-login` issues a session with `role` =
   `vendor_owner`/`vendor_manager`/`vendor_field` plus `vendorId` (and
-  `providerId` for field seats). `backend/db/src/routes/vendor.ts` is
+  `providerId` for field seats). `backend/db/src/routes/vendor.ts` (handlers in
+  `src/routes/vendor/*`) is
   allowlisted like `/provider/` in `apiAuthGate` and checks the session itself;
   every query is scoped to `session.vendorId`. `GET /vendor/home` computes the
   "Needs attention" alerts (late job / unassigned job / pending payout /
@@ -361,7 +378,7 @@ today is the Home-screen slice:
 
 `src/lib/launch.js` gates every storefront route behind a countdown rendered by
 `src/pages/Launch.jsx` (waitlist signups go to `POST /api/waitlist`, which is
-whitelisted in `backend/db/src/http/session.ts`). Set `VITE_LAUNCH_AT` to an ISO
+whitelisted in `backend/db/src/core/session.ts`). Set `VITE_LAUNCH_AT` to an ISO
 timestamp (e.g. `2026-11-01T10:00:00+08:00`) for the real launch date; without it
 the gate runs a 30s demo countdown, then drops the visitor on Home. The demo
 deadline is stored in `localStorage` under `kynd:launchAt`, so once it has passed

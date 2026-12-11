@@ -1,22 +1,10 @@
 import { Router } from 'express';
-import pool from '../lib/mysql';
+import pool from '../core/db';
 import bcrypt from 'bcryptjs';
 import { canonicalSkillTags } from '../lib/providerSkills';
+import { parseJsonColumn } from '../core/values';
 
 const router = Router();
-
-// MariaDB stores JSON as LONGTEXT, so mysql2 may hand back strings (sometimes double-encoded).
-function parseJsonColumn(value: unknown): unknown {
-  let parsed = value;
-  for (let i = 0; i < 2 && typeof parsed === 'string'; i++) {
-    try {
-      parsed = JSON.parse(parsed);
-    } catch {
-      break;
-    }
-  }
-  return parsed;
-}
 
 function parseServices(value: unknown): string[] {
   const parsed = parseJsonColumn(value);

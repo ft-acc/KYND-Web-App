@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import pool from '../lib/mysql';
+import pool from '../core/db';
 import {
   findDueOccurrences, markNotified, topUpOccurrences, reconcileMissingOccurrences,
 } from '../lib/occurrences';

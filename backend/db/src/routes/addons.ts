@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import pool from '../lib/mysql';
+import pool from '../core/db';
 
 const router = Router();
 

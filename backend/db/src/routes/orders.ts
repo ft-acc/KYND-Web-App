@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import pool from '../lib/mysql';
+import pool from '../core/db';
 import { withOccurrences } from '../lib/occurrences';
 import { recordVendorCompletion, VendorPricingError } from '../lib/vendorFinance';
-import { isAllowedBookingStatusTransition, isBookingStatus } from '../lib/bookingStatus';
+import { isAllowedBookingStatusTransition, isBookingStatus } from '../core/values';
 
 const router = Router();
 

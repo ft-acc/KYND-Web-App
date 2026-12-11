@@ -11,10 +11,13 @@ import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
  *   4. Retrieve the PaymentIntent server-side to verify status before fulfilling.
  */
 
-const AIRWALLEX_ENV = (process.env.AIRWALLEX_ENV || 'prod').toLowerCase();
+// Everything below reads process.env at call time: `.env` is loaded by
+// src/server.ts after the module graph is evaluated, so no module may capture
+// environment values while it is being imported.
+const airwallexEnvValue = (): string => (process.env.AIRWALLEX_ENV || 'prod').toLowerCase();
 
-const API_BASE =
-  AIRWALLEX_ENV === 'demo'
+const apiBase = (): string =>
+  airwallexEnvValue() === 'demo'
     ? 'https://api-demo.airwallex.com'
     : 'https://api.airwallex.com';
 
@@ -62,7 +65,7 @@ async function getAccessToken(): Promise<string> {
 
   const { clientId, apiKey } = assertCredentials();
 
-  const res = await fetch(`${API_BASE}/api/v1/authentication/login`, {
+  const res = await fetch(`${apiBase()}/api/v1/authentication/login`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -139,7 +142,7 @@ export async function createAirwallexCustomer(params: {
     body.first_name = parts[0] || params.name;
     if (parts.length > 1) body.last_name = parts.slice(1).join(' ');
   }
-  const res = await fetch(`${API_BASE}/api/v1/pa/customers/create`, {
+  const res = await fetch(`${apiBase()}/api/v1/pa/customers/create`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -163,7 +166,7 @@ export async function listVerifiedPaymentConsents(
   customerId: string
 ): Promise<Array<{ id: string; status: string; next_triggered_by?: string }>> {
   const token = await getAccessToken();
-  const url = `${API_BASE}/api/v1/pa/payment_consents?customer_id=${encodeURIComponent(customerId)}&status=VERIFIED`;
+  const url = `${apiBase()}/api/v1/pa/payment_consents?customer_id=${encodeURIComponent(customerId)}&status=VERIFIED`;
   const res = await fetch(url, {
     method: 'GET',
     headers: { Authorization: `Bearer ${token}` },
@@ -190,7 +193,7 @@ export async function confirmPaymentIntentWithConsent(params: {
 }): Promise<PaymentIntent> {
   const token = await getAccessToken();
   const res = await fetch(
-    `${API_BASE}/api/v1/pa/payment_intents/${encodeURIComponent(params.intentId)}/confirm`,
+    `${apiBase()}/api/v1/pa/payment_intents/${encodeURIComponent(params.intentId)}/confirm`,
     {
       method: 'POST',
       headers: {
@@ -231,7 +234,7 @@ export async function createPaymentIntent(
   if (params.returnUrl) body.return_url = params.returnUrl;
   if (params.descriptor) body.descriptor = params.descriptor;
 
-  const res = await fetch(`${API_BASE}/api/v1/pa/payment_intents/create`, {
+  const res = await fetch(`${apiBase()}/api/v1/pa/payment_intents/create`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -257,7 +260,7 @@ export async function createPaymentIntent(
 export async function retrievePaymentIntent(id: string): Promise<PaymentIntent> {
   const token = await getAccessToken();
 
-  const res = await fetch(`${API_BASE}/api/v1/pa/payment_intents/${encodeURIComponent(id)}`, {
+  const res = await fetch(`${apiBase()}/api/v1/pa/payment_intents/${encodeURIComponent(id)}`, {
     method: 'GET',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -282,7 +285,7 @@ export async function cancelPaymentIntent(
   id: string
 ): Promise<{ id: string; status: string }> {
   const token = await getAccessToken();
-  const res = await fetch(`${API_BASE}/api/v1/pa/payment_intents/${encodeURIComponent(id)}/cancel`, {
+  const res = await fetch(`${apiBase()}/api/v1/pa/payment_intents/${encodeURIComponent(id)}/cancel`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -303,8 +306,8 @@ export async function cancelPaymentIntent(
   return { id: String(data.id), status: String(data.status) };
 }
 
-export const airwallexEnv = AIRWALLEX_ENV;
-export const paymentCurrency = process.env.PAYMENT_CURRENCY || 'SGD';
+export const airwallexEnv = airwallexEnvValue;
+export const paymentCurrency = (): string => process.env.PAYMENT_CURRENCY || 'SGD';
 
 const MAX_WEBHOOK_AGE_MS = 5 * 60 * 1000;
 

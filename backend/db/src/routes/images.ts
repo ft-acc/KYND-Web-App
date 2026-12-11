@@ -5,7 +5,7 @@ import path from 'path';
 import multer from 'multer';
 import sharp from 'sharp';
 import type { NextFunction, Request, Response } from 'express';
-import pool from '../lib/mysql';
+import pool from '../core/db';
 import { validateImageUpload } from '../lib/imageUpload';
 
 // SVG omitted: uploaded SVGs can carry script and become stored XSS when served.

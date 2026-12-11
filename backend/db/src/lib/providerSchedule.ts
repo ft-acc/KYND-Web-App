@@ -1,6 +1,6 @@
-import pool from './mysql';
+import pool from '../core/db';
 import type { PoolConnection } from 'mysql2/promise';
-import { parseSgt, sgtDateTime } from './sgt';
+import { parseSgt, sgtDateTime } from '../core/values';
 
 const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const DEFAULT_WORKING_HOURS = Object.fromEntries(

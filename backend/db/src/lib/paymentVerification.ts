@@ -1,4 +1,4 @@
-import pool from './mysql';
+import pool from '../core/db';
 import type { Pool } from 'mysql2/promise';
 import { paymentCurrency, retrievePaymentIntent, type PaymentIntent } from './airwallex';
 
@@ -86,7 +86,7 @@ export function validatePaymentIntent(intent: PaymentIntent, opts: {
     throw new PaymentVerificationError('Payment does not match this order.', 409);
   }
 
-  if (String(intent.currency || '').toUpperCase() !== paymentCurrency.toUpperCase()) {
+  if (String(intent.currency || '').toUpperCase() !== paymentCurrency().toUpperCase()) {
     throw new PaymentVerificationError('Payment currency does not match the order.');
   }
 

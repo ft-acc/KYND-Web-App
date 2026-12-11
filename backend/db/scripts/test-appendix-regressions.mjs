@@ -105,14 +105,18 @@ test('checkout uses the configured API base exactly once for payment intent rout
 });
 
 test('provider assignment locks the roster before checking and saving a booking', () => {
-  const bookings = fs.readFileSync(
+  // The bookings router is split across src/routes/bookings/*; scan the whole module.
+  const bookingsDir = path.join(projectRoot, 'backend/db/src/routes/bookings');
+  const bookings = [
     path.join(projectRoot, 'backend/db/src/routes/bookings.ts'),
-    'utf8'
-  ).replace(/\r\n/g, '\n');
-  const createRoute = bookings.slice(
-    bookings.indexOf("router.post('/',"),
-    bookings.indexOf("router.get('/',")
-  );
+    ...fs.readdirSync(bookingsDir).map((file) => path.join(bookingsDir, file)),
+  ]
+    .map((file) => fs.readFileSync(file, 'utf8'))
+    .join('\n')
+    .replace(/\r\n/g, '\n');
+  const createStart = bookings.indexOf("router.post('/',");
+  const createEnd = bookings.indexOf("router.get('/',", createStart);
+  const createRoute = bookings.slice(createStart, createEnd > createStart ? createEnd : undefined);
   const transaction = createRoute.indexOf('await conn.beginTransaction()');
   const rosterLock = createRoute.indexOf('ORDER BY sp.id ASC\n          FOR UPDATE');
   const availabilityCheck = createRoute.indexOf('findAvailableProvider(candidates');
@@ -122,10 +126,14 @@ test('provider assignment locks the roster before checking and saving a booking'
 });
 
 test('auth errors do not reveal whether an account is inactive or passwordless', () => {
-  const auth = fs.readFileSync(
+  // The auth router is split across src/routes/auth/*; scan the whole module.
+  const authDir = path.join(projectRoot, 'backend/db/src/routes/auth');
+  const auth = [
     path.join(projectRoot, 'backend/db/src/routes/auth.ts'),
-    'utf8'
-  );
+    ...fs.readdirSync(authDir).map((file) => path.join(authDir, file)),
+  ]
+    .map((file) => fs.readFileSync(file, 'utf8'))
+    .join('\n');
   assert.doesNotMatch(auth, /Account is inactive|No password set for this account|vendor account is inactive/);
   assert.doesNotMatch(auth, /An account with this email already exists/);
   assert.match(auth, /Unable to create account\. Please check your details or sign in\./);

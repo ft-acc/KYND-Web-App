@@ -1,4 +1,4 @@
-import pool from './mysql';
+import pool from '../core/db';
 import {
   confirmPaymentIntentWithConsent,
   createAirwallexCustomer,
@@ -7,7 +7,7 @@ import {
   paymentCurrency,
   retrievePaymentIntent,
 } from './airwallex';
-import { parseSgt, sgtDateTime } from './sgt';
+import { parseSgt, sgtDateTime } from '../core/values';
 
 /**
  * Advances a Singapore wall-clock timestamp by exactly 1 calendar month,
@@ -164,14 +164,14 @@ export async function runRecurringBillingBatch(): Promise<RecurringBillingBatchR
           `INSERT IGNORE INTO recurring_billing_cycles
              (booking_id, cycle_seq, billing_at, amount, currency, status)
            VALUES (?, ?, ?, ?, ?, 'pending')`,
-          [row.id, nextSeq, row.next_billing_at, amount, paymentCurrency]
+          [row.id, nextSeq, row.next_billing_at, amount, paymentCurrency()]
         );
         if (!ins?.affectedRows) continue;
         const cycleId = Number(ins.insertId);
 
         const intent = await createPaymentIntent({
           amount,
-          currency: paymentCurrency,
+          currency: paymentCurrency(),
           merchantOrderId: `${row.booking_id}-M${nextSeq}`,
           customerId: row.airwallex_customer_id || undefined,
           metadata: {

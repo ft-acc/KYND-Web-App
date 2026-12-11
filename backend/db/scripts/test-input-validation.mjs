@@ -6,7 +6,7 @@ process.env.NODE_ENV = 'production';
 process.env.ALLOWED_ORIGINS = 'https://shop.example.com';
 
 const require = createRequire(import.meta.url);
-const { normalizePhoneToE164 } = require('../dist/lib/phone');
+const { normalizePhoneToE164 } = require('../dist/core/values');
 const { validateImageUpload } = require('../dist/lib/imageUpload');
 const {
   isSupportedBookingPayment,
@@ -14,8 +14,8 @@ const {
   normalizeBookingContact,
   parseIsoDateTime,
 } = require('../dist/lib/bookingInput');
-const { isAllowedBookingStatusTransition } = require('../dist/lib/bookingStatus');
-const { validatePaymentReturnUrl } = require('../dist/lib/paymentReturnUrl');
+const { isAllowedBookingStatusTransition } = require('../dist/core/values');
+const { validatePaymentReturnUrl } = require('../dist/core/values');
 
 test('normalizes only valid Singapore or explicit E.164 phone numbers', () => {
   assert.equal(normalizePhoneToE164('8123 4567'), '+6581234567');

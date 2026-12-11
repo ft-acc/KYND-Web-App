@@ -7,7 +7,7 @@ import test from 'node:test';
 
 const require = createRequire(import.meta.url);
 process.env.NODE_ENV = 'development';
-const { hasValidCsrfOrigin, validateSessionVersion } = require('../dist/http/session');
+const { hasValidCsrfOrigin, validateSessionVersion } = require('../dist/core/session');
 
 const sessions = [
   { role: 'user', table: 'users', status: 'active', app: 'storefront' },

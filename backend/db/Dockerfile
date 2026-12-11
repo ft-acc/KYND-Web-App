@@ -46,4 +46,4 @@ COPY --chown=node:node backend/db/data ./data
 USER node
 
 EXPOSE 3001
-CMD ["node", "dist/bootstrap.js"]
+CMD ["node", "dist/server.js"]

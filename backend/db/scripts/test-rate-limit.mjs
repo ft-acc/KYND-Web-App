@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import test from 'node:test';
 
 const require = createRequire(import.meta.url);
-const { API_RATE_LIMIT_POLICIES, createSharedRateLimit } = require('../dist/http/rateLimit');
+const { API_RATE_LIMIT_POLICIES, createSharedRateLimit } = require('../dist/core/rateLimit');
 
 function sharedStore() {
   const counters = new Map();

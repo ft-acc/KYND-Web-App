@@ -413,14 +413,9 @@ cat backend/db/migrations/003-production-harden.sql | \
   bash -c 'mysql -u root -p"$MYSQL_ROOT_PASSWORD" urban_service'
 ```
 
-Fresh empty database from the production-safe dump at the repo root (no password
-hashes / PII / test bookings):
-
-```bash
-cat db_new.sql | \
-  docker compose --env-file .env.docker exec -T mysql \
-  bash -c 'mysql -u root -p"$MYSQL_ROOT_PASSWORD"'
-```
+Fresh empty database: `backend/db/db.sql` is the only schema source of truth
+(51 tables, no seed rows) — use the command above it, there is no separate root
+dump.
 
 **Do not** import old phpMyAdmin dumps that contain `password_hash`,
 `reset_token`, or `localhost` image URLs into production.

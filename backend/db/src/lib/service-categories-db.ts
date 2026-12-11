@@ -1,10 +1,19 @@
-import pool from "./mysql";
+import pool from "../core/db";
 import mysql from 'mysql2/promise';
-import {
+
+export interface ServiceCategory {
+  id: string;
+  name: string;
+  description: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CreateServiceCategoryInput = Omit<
   ServiceCategory,
-  CreateServiceCategoryInput,
-  UpdateServiceCategoryInput,
-} from "./service-category-types";
+  "id" | "createdAt" | "updatedAt"
+>;
+export type UpdateServiceCategoryInput = Partial<CreateServiceCategoryInput>;
 
 interface DbServiceCategoryRow {
   id: number;

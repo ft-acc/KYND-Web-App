@@ -1,4 +1,4 @@
-import pool from './mysql';
+import pool from '../core/db';
 import { PAYOUT_WORK_SQL } from './vendorFinance';
 
 // ---------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 import { randomBytes } from 'crypto';
-import { normalizePhoneToE164 } from './phone';
+import { normalizePhoneToE164 } from '../core/values';
 
 const BOOKING_REF_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 

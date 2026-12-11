@@ -1,7 +1,7 @@
 import { Router } from 'express';
-import pool from '../lib/mysql';
-import { requireCustomerSession } from '../http/session';
-import { normalizePhoneToE164 } from '../lib/phone';
+import pool from '../core/db';
+import { requireCustomerSession } from '../core/session';
+import { normalizePhoneToE164 } from '../core/values';
 
 const router = Router();
 router.use(requireCustomerSession);

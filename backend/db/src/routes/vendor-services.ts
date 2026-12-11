@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import pool from '../lib/mysql';
-import { hasAdminAccess } from '../lib/auth';
+import pool from '../core/db';
+import { hasAdminAccess } from '../core/session';
 
 const router = Router();
 

@@ -1,5 +1,5 @@
 import type { Pool } from 'mysql2/promise';
-import pool from './mysql';
+import pool from '../core/db';
 import {
   computePartnerCostFromRule,
   loadPricingRulesByServiceIds,
@@ -9,6 +9,7 @@ import {
 } from './pricingRules';
 import { officeRecurringVisitTotal, recurringDiscountPct } from './recurringPricing';
 import { countAvailableReferralCredits, REFERRER_REWARD_AMOUNT } from './referrals';
+import { roundMoney, slugify } from '../core/values';
 
 const MAX_ORDER_TOTAL = 50_000;
 export const MAX_CASH_ORDER_TOTAL = Math.max(
@@ -22,17 +23,6 @@ export class PricingError extends Error {
     super(message);
     this.status = status;
   }
-}
-
-function roundMoney(n: number) {
-  return Math.round(n * 100) / 100;
-}
-
-function slugify(name: string) {
-  return String(name || '')
-    .toLowerCase()
-    .replace(/\s+/g, '-')
-    .replace(/[^a-z0-9-]/g, '');
 }
 
 function computeOfferDiscount(

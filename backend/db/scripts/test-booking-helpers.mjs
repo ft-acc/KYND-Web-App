@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import test from 'node:test';
 
 const require = createRequire(import.meta.url);
-const { sgtDateTime, parseSgt } = require('../dist/lib/sgt');
+const { sgtDateTime, parseSgt } = require('../dist/core/values');
 const { normalizeRecurrence } = require('../dist/lib/recurrence');
 
 test('sgtDateTime and parseSgt preserve Singapore wall-clock time across round-trips including midnight', () => {
