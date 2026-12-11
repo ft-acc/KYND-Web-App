@@ -190,22 +190,71 @@ about how the site behaves when it is busy.
 | A customer's job photos | whatever the phone sent | a fifth of that | 80–90% less storage per photo |
 | Automatic checks that prove it works | none that ran | 28 passing | a real smoke alarm |
 
+Where those numbers come from, plainly: the sizes are the actual files and the actual
+data the live site sends — nothing was estimated on a spreadsheet. The staff-search
+figure comes from a test table of fifty thousand rows, because the real site has only
+35 staff and at that size both methods are instant. That is the honest limit of the
+claim: it is not "the site is fifteen hundred times faster". It is "the search no
+longer gets slower as the business grows", and that is the part that matters.
+
 The last row is the one I would keep if I could only keep one. Everything above it
-could regress next month and nobody would notice. The checks notice.
+could quietly go backwards next month and nobody would notice. The checks notice.
 
 ---
 
-## The other folder on the laptop
+## The older copy, side by side
 
 There are two copies of this project on the machine, and they are not the same age. One
 is the working copy that goes to the live site. The other is an older copy, three
 months behind, with its own separate history and its own separate address for pushing
-changes.
+changes. Here is what that difference actually means, in things you can point at:
 
-That older folder is a filing cabinet, not a workshop. It is useful for answering
-"what did this look like in September". It must never be built from, deployed from, or
-pushed from — and the moment someone edits it by accident, it stops being a reliable
-record of anything.
+| | Older copy | Working copy |
+|---|---|---|
+| Age | about three months old, and 53 changes behind | current, deployed |
+| First load of the website | 1.3 MB in one lump, downloaded before anything appears | 0.28 MB, in pieces, downloaded only as needed |
+| Data sent for the service list | 90 KB, every visit | 5 KB, compressed |
+| Finding staff in a city | reads the whole staff list on every booking | uses a permanent index, answers instantly |
+| Photos taken by staff | stored exactly as the phone sent them | shrunk to about a fifth, automatically |
+| Partner/company portal | does not exist | exists |
+| Automated checks | two helper scripts, no pass or fail | 28 checks, all passing |
+| Safety net when changing something | none — change and hope | change, run the checks, know |
+
+The older copy is not a bad version of the working one. It is an **earlier** one: fewer
+features, the same five bugs, and no way to prove a change is safe. Nothing from it
+should be built, deployed or pushed — the moment someone edits it by accident, it stops
+being a reliable record of what September looked like.
+
+**Why that matters in money terms:** if the old copy were still the live site, every
+visitor would download five times more data than necessary, and every booking would do
+the expensive search. On a quiet site with 35 staff that is invisible. On a busy one it
+is the difference between a page that opens and a page that times out — and it would
+arrive without warning, on the busiest day of the year.
+
+---
+
+## Why this is good
+
+Not "good" in the sense of tidy. Good in the sense of cheaper, safer, and able to grow.
+
+- **Cheaper to run, and cheaper for the customer.** Mobile data is a real cost to
+  someone on a prepaid plan. A quarter of the bytes for the same page is a quarter of
+  the wait and a quarter of the data bill, on every visit.
+- **It stays fast when the business grows.** The old search got slower with every new
+  member of staff. The new one does not. That means no panic rebuild on the day the
+  business is finally busy.
+- **Fewer wrong-day bookings.** One way to write a time means the eight-hour gap between
+  the server and Singapore can no longer move a booking. That is a customer-service
+  problem removed at the source, not an apology template added.
+- **Photos stop being the hidden bill.** Job photos were the fastest-growing thing we
+  stored. Shrinking them on the way in removes 80–90% of that growth, and nobody has to
+  remember to do it.
+- **Changes become provable.** 28 checks that fail loudly when a rule changes is the
+  difference between "I think it works" and "I can show you it works". It is also what
+  makes the next change cheap instead of frightening.
+- **We did not pay for a rewrite.** A rewrite would have cost months, lost features, and
+  rediscovered the same five facts the hard way. We kept the building and fixed the
+  plumbing, which is why this went live in a day instead of a quarter.
 
 ---
 
@@ -222,17 +271,19 @@ in the technical version so it does not get lost.
 
 ---
 
-## What this means for the business
+## If you are the person signing off
 
-- **Fewer wrong-day bookings**, because there is now exactly one way to write a time.
-- **A site that stays fast as the business grows**, because the expensive search now
-  uses an index instead of reading everything.
-- **Smaller pages and smaller photos**, which matters most to customers on mobile data
-  and to the monthly bill.
-- **A way to prove a change is safe**, which is the difference between "I think it
-  works" and "I can show you".
-- **No rewrite**, so no months of downtime, no second copy of the same bugs, and no
-  lost features.
+1. **What changed, in one line.** Five faults in the part of the website nobody sees
+   were found and fixed, and the site went back online the same day.
+2. **What it cost.** One working day, one engineer, no new services, no rewrite.
+3. **What customers will notice.** Pages that arrive faster on mobile data, and bookings
+   that stay on the day they were made for. Nothing to relearn, no new screens.
+4. **What is still open.** One setting in the outer layer of the hosting still tells
+   browsers not to keep the service list. Half of one speed improvement is therefore
+   idle. It is a small, known, written-down job — not a surprise.
+5. **What to ask for next time.** Before any change goes live: do the checks pass, and
+   what did we measure? If nobody can answer those two questions, the change is not
+   ready, however good it looks.
 
 ---
 
