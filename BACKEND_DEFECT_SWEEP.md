@@ -555,7 +555,53 @@ would have taken every availability check and every booking insert down with
 
 ---
 
-## 11. What to read next
+## 11. How this differs from the `KYND-Web-App__odler` checkout
+
+There is a second copy of this project on the same machine:
+`D:\KYND-Web-App__odler` (double underscore — "odler" is just how the folder is
+spelled, it is not a different product). Same lineage, same four SPAs, same API. It is
+simply an **old checkout**: HEAD `68f213c` *"Merge kynd-web/main into main"*, 3 Oct
+2026, **53 commits behind** the tree this guide describes (384 files changed,
++49,481 / −7,833 between the two).
+
+Treat it as an archive. Do not copy code out of it, do not deploy it, and do not run
+the migrations from it.
+
+| Area | `__odler` (`68f213c`, Oct 3) | Here (`5337d00`, Dec 11) |
+| --- | --- | --- |
+| Foundation | `src/http/{cors,session}.ts`, `src/lib/mysql.ts`, `src/lib/sgt.ts`, one ad-hoc `authRateLimit` inside `routes/auth.ts` | `src/core/{config,db,session,rateLimit,cache,values}.ts`, every env read lazily, shared rate-limit policies |
+| Routes | 27 flat files, mega-routers | 30 files, five of them folders registering on the same `Router` |
+| Schema | `db.sql` 766 lines **plus** four loose dumps at the repo root (`db_new.sql`, `new__db.sql`, `urban_service.sql`, `urban_service (15).sql`) | one `db.sql`, 1,557 lines, schema only, guarded migrations at the bottom |
+| Indexes | none for the hot paths — `city_key` does not exist | generated `city_key` + three hot-path indexes (§5) |
+| Time writes | **9** × `toISOString().slice(0, 19)` writing UTC into wall-clock columns | 1, the deliberate wall-clock-ms pair in §3 |
+| Tests | 2 operational scripts (`create-admin`, `set-provider-password`), no `test` script in `package.json` | 19 `test-*.mjs` suites (§7) |
+| Performance | no `compression()`, no `ttlCache()`, no `optimizePhotoUpload()` | all three present |
+| Apps | storefront, admin, provider, superadmin | + `vendor/` Partner OS |
+| Rendering | SPA only — no `server-ssr.mjs` | streaming SSR prerender (`src/entry-server.jsx`) |
+| Docs | `AGENTS.md`, 157 lines | 466 lines |
+| Working tree | 5 uncommitted edits (`mysql.ts`, `docker-compose.yml`, two `BookingMessaging.jsx`, `useUnreadMessages.js`) | clean |
+
+The interesting part is not "the old one is worse". It is **which of these are the same
+defect**: §3's bug is alive nine times in that tree, §5's column is missing entirely,
+§7's harness does not exist. That is why the sweep was a diff against *behaviour*, not
+a diff against the other folder.
+
+Two traps worth knowing:
+
+1. **The old tree has edits that were never committed** — the five modified files above.
+   Fixing something there produces work that dies with the folder, and nobody can
+   review it. If a fix is needed, it belongs here, in a commit.
+2. **Both folders share history but not remotes.** `origin` in `__odler` points at
+   `suraksha2/KYND-Web-App`; here it points at `ft-acc/KYND-Web-App`. A `git push` from
+   the wrong window pushes to the wrong repository.
+
+You almost never need to open it. `git show 68f213c:backend/db/src/lib/mysql.ts` from
+this repo prints any old file, at any commit, without the stale folder being involved.
+
+---
+
+## 12. What to read next
+
 
 - `AGENTS.md` — the living spec: API layout, SGT rules, recurring bookings, vendor
   finance, deploy notes.
@@ -566,6 +612,8 @@ would have taken every availability check and every booking insert down with
 - `backend/db/src/core/cache.ts` — `ttlCache()` / `cached()`.
 - `backend/db/scripts/test-provider-assignment.mjs` — a worked example of the disposable
   database pattern.
+- The `D:\KYND-Web-App__odler` folder is an **archive** of the same product, 53 commits
+  behind (§11). Read it never; `git show 68f213c:<path>` it whenever you need history.
 
 *Sweep completed 2026-12-11 — 8 commits, 137 files, 28/28 tests, deployed to
 `kyndpro.com`.*
