@@ -9,13 +9,16 @@ const {
   validateReferralCode,
 } = require('../dist/lib/referrals');
 
-function referralDb(referrerId) {
+function referralDb(referrerId, { priorBookings = false } = {}) {
   const queries = [];
   return {
     queries,
     async query(sql, params) {
-      queries.push({ sql: sql.replace(/\s+/g, ' ').trim(), params });
-      return [referrerId === null ? [] : [{ id: referrerId, name: 'Private Customer' }], []];
+      const normalized = sql.replace(/\s+/g, ' ').trim();
+      queries.push({ sql: normalized, params });
+      // The first-booking gate runs before the referrer lookup.
+      if (/FROM bookings/i.test(normalized)) return [priorBookings ? [{ id: 1 }] : [], []];
+      return [referrerId === null ? [] : [{ id: referrerId }], []];
     },
   };
 }
@@ -43,7 +46,7 @@ test('self-referrals are invalid without revealing the matching customer', async
   const result = await validateReferralCode('KYND-0123456789ABCD', 42, db);
   assert.deepEqual(result, { valid: false, discount: 0 });
   assert.deepEqual(Object.keys(result).sort(), ['discount', 'valid']);
-  assert.doesNotMatch(db.queries[0].sql, /name/i);
+  for (const query of db.queries) assert.doesNotMatch(query.sql, /name/i);
 });
 
 test('valid referrals return only validity and discount', async () => {
@@ -51,7 +54,18 @@ test('valid referrals return only validity and discount', async () => {
   const result = await validateReferralCode('kynd-0123456789abcd', 42, db);
   assert.deepEqual(result, { valid: true, discount: 15 });
   assert.deepEqual(Object.keys(result).sort(), ['discount', 'valid']);
-  assert.doesNotMatch(db.queries[0].sql, /name/i);
+  for (const query of db.queries) assert.doesNotMatch(query.sql, /name/i);
+});
+
+test('returning customers are told why a referral code is refused', async () => {
+  const db = referralDb(84, { priorBookings: true });
+  const result = await validateReferralCode('KYND-0123456789ABCD', 42, db);
+  assert.deepEqual(result, {
+    valid: false,
+    discount: 0,
+    reason: 'Referral codes can only be used on your first booking.',
+  });
+  assert.equal(db.queries.length, 1, 'the referrer lookup never runs');
 });
 
 test('legacy enumerable referral codes are rejected', async () => {

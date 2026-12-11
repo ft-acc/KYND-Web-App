@@ -46,6 +46,7 @@ function pricingDb({
   },
   rule = { service_id: 1, strategy: 'flat', params: { amount: 100 } },
   previousBookings = [],
+  referralBookings = [],
   firstDiscountReservation = null,
   referrerId = 2,
 } = {}) {
@@ -58,6 +59,9 @@ function pricingDb({
       if (normalized.includes('FROM catalog_services')) return [[service], []];
       if (normalized.includes('FROM service_pricing_rules')) return [[rule], []];
       if (normalized.includes('FROM bookings')) {
+        // Two different eligibility rules: the first-booking discount counts
+        // every booking, while the referral gate ignores cancelled ones.
+        if (/status/i.test(normalized)) return [referralBookings, []];
         assert.match(normalized, /WHERE user_id = \? LIMIT 1/);
         assert.doesNotMatch(normalized, /status/i);
         return [previousBookings, []];

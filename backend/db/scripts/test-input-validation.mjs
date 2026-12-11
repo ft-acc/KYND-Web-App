@@ -40,7 +40,8 @@ test('parses zoned future-date inputs strictly and generates secure references',
   assert.equal(parseIsoDateTime('2027-02-30T14:30:00+08:00'), null);
   assert.equal(parseIsoDateTime('2027-02-28T14:30:00'), null);
   assert.equal(parseIsoDateTime(1800000000000), null);
-  assert.match(newBookingReference(), /^KYND-[A-F0-9]{32}$/);
+  // Crockford-style alphabet: no I, O, 0 or 1, so references stay unambiguous.
+  assert.match(newBookingReference(), /^KYND-[2-9A-HJ-NP-Z]{6}$/);
 });
 
 test('normalizes and validates booking contact details before charging or creating a booking', () => {
