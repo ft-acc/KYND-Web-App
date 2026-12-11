@@ -1,5 +1,6 @@
 import React from 'react'
-import { renderToString } from 'react-dom/server'
+import { renderToPipeableStream } from 'react-dom/server'
+import { Writable } from 'node:stream'
 import { StaticRouter } from 'react-router-dom'
 import AppRoot from './AppRoot.jsx'
 import { mapCategory, mapSubcategory } from './lib/catalogCategories.js'
@@ -95,10 +96,36 @@ function buildHeadTags(seo) {
   return tags.join('\n    ')
 }
 
-export function render(url, { basename = '', initialData = null } = {}) {
+// Routes are code-split with React.lazy, and `renderToString` would give up on a
+// suspended boundary and emit its fallback (an empty shell for crawlers). The
+// streaming API resolves every boundary first via `onAllReady`; the HTML is then
+// collected into a string so the caller keeps its simple string contract.
+function renderToStringAsync(element) {
+  return new Promise((resolve, reject) => {
+    let html = ''
+    const sink = new Writable({
+      write(chunk, _encoding, done) {
+        html += chunk.toString()
+        done()
+      },
+    })
+    sink.on('finish', () => resolve(html))
+    sink.on('error', reject)
+    const { pipe } = renderToPipeableStream(element, {
+      onAllReady() {
+        pipe(sink)
+      },
+      onError(err) {
+        console.error('[SSR] render error:', err)
+      },
+    })
+  })
+}
+
+export async function render(url, { basename = '', initialData = null } = {}) {
   const seoCollector = {}
   const cleanBase = basename ? basename.replace(/\/$/, '') : undefined
-  const appHtml = renderToString(
+  const appHtml = await renderToStringAsync(
     <React.StrictMode>
       <StaticRouter location={url} basename={cleanBase}>
         <AppRoot seoCollector={seoCollector} initialData={initialData} />

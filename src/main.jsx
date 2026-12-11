@@ -1,7 +1,6 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
-import { setupIonicReact } from '@ionic/react'
 import AppRoot from './AppRoot.jsx'
 import { getInitialData } from './context/SsrContext.jsx'
 
@@ -25,8 +24,9 @@ import '@ionic/react/css/display.css'
 import './index.css'
 import { initNative } from './native.js'
 
-setupIonicReact({ mode: 'md' })
-initNative() // 'md' = Material Design (Android look) | 'ios' for iOS
+// Ionic's JS is initialised in src/lib/ionic.js, which only the Ionic-based
+// pages import, so @ionic/react stays out of this entry chunk.
+initNative()
 
 const container = document.getElementById('root')
 const initialData = getInitialData()

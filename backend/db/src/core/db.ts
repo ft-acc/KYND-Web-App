@@ -43,7 +43,10 @@ function buildConfig(): mysql.PoolOptions {
     password: resolvePassword(),
     database: requiredInProduction('MYSQL_DATABASE', 'urban_service'),
     waitForConnections: true,
-    connectionLimit: 10,
+    // Per process. Running N API replicas (PM2 cluster, compose scale) means N×
+    // this against MySQL's max_connections (151 by default), so raise it here
+    // rather than multiplying replicas blindly.
+    connectionLimit: envInt('MYSQL_CONNECTION_LIMIT', 10, 1, 100),
     queueLimit: 0,
     // Every stored DATETIME is Singapore wall-clock. Returning them as strings
     // stops mysql2 from reinterpreting them in the process timezone, and pinning

@@ -4,6 +4,7 @@
 import 'express-async-errors';
 import express from 'express';
 import cookieParser from 'cookie-parser';
+import compression from 'compression';
 import dotenv from 'dotenv';
 import path from 'path';
 import { corsMiddleware, validateProductionConfig } from './core/config';
@@ -45,6 +46,10 @@ app.use((_req, res, next) => {
   next();
 });
 app.use(corsMiddleware);
+// Catalog, availability and vendor-home payloads are JSON tens of KB wide and
+// compress ~70%. Threshold stays at the 1KB default so tiny bodies (health,
+// 401s) are sent untouched. Images are already AVIF and skip this entirely.
+app.use(compression());
 app.use(cookieParser());
 app.use(express.json({
   limit: '1mb',
@@ -59,6 +64,10 @@ app.use(express.json({
 // table, where admin uploads are stored.
 app.use(express.static(path.join(projectRoot, 'public'), {
   fallthrough: true,
+  // Artwork is stable but not content-hashed (names like "Deep Tissue Massage
+  // 60 min.avif"), so a week of freshness plus revalidation beats a 304 on
+  // every page view. Uploaded replacements still surface within the window.
+  maxAge: '7d',
   setHeaders: (res, filePath) => {
     if (filePath.toLowerCase().endsWith('.avif')) {
       res.setHeader('Content-Type', 'image/avif');

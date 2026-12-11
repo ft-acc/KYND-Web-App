@@ -62,13 +62,18 @@ ships with 1MB (raise it in `my.cnf` or larger uploads 500).
 
 `backend/db` is a plain Express app, not a framework:
 
-- `src/server.ts` — bootstrap (dotenv, CORS, cookie-parser, JSON body, static
-  `public/`, `app.use('/api', apiAuthGate, apiRouter)`).
-- `src/core/*` — the whole foundation, five files:
+- `src/server.ts` — bootstrap (dotenv, CORS, `compression()`, cookie-parser, JSON
+  body, static `public/` with `maxAge: '7d'`, `app.use('/api', apiAuthGate,
+  apiRouter)`).
+- `src/core/*` — the whole foundation, six files:
   `config.ts` (every env read, `validateProductionConfig`, the CORS origin
   allowlist), `db.ts` (the single lazily-built mysql2 pool plus `query` / `one` /
-  `exec` / `tx` / `withLock`), `session.ts` (signed tokens, the httpOnly cookies
-  **and** `apiAuthGate`), `rateLimit.ts` (fixed-window policies) and `values.ts`
+  `exec` / `tx` / `withLock`; `connectionLimit` comes from
+  `MYSQL_CONNECTION_LIMIT`, default 10 **per process**, so N replicas multiply
+  it against MySQL's `max_connections`), `session.ts` (signed tokens, the
+  httpOnly cookies **and** `apiAuthGate`), `rateLimit.ts` (fixed-window
+  policies), `cache.ts` (process-local `ttlCache()` / `cached()` for read-heavy
+  public endpoints) and `values.ts`
   (SGT helpers, phone normalisation, booking-status machine, payment return URL,
   plus the shared `roundMoney` / `money` / `slugify` / `safeJson` /
   `parseJsonColumn` / `minutesFromTime` helpers — never re-declare them locally).
@@ -90,6 +95,12 @@ ships with 1MB (raise it in `my.cnf` or larger uploads 500).
   order and `router.stack` are unchanged — the test scripts introspect `stack`
   by exact path, so do not convert these to `router.use(subRouter)`.
 - `src/lib/*` — MySQL-backed helpers (pricing, payouts, WhatsApp, Airwallex, …).
+- `GET /api/catalog/services` is the one cached read: anonymous responses are
+  memoised in-process for `CATALOG_CACHE_SECONDS` (default 30, `0` disables) and
+  sent with `Cache-Control: public, max-age=<ttl>, stale-while-revalidate=60`.
+  Admin requests (partner cost + markup) skip the cache and get
+  `private, no-store`. Use `src/core/cache.ts` for any further endpoint rather
+  than a new ad-hoc Map.
 - `express-async-errors` is imported in `server.ts` so a rejected promise in an
   async handler becomes a 500 instead of a hung request.
 
@@ -106,6 +117,13 @@ is written for **MySQL 8**, where:
 
 `mysql` aborts on the first error, so a mistake leaves a half-created schema that
 surfaces as `500`s from `/api/*`. A clean import creates **51 tables**.
+
+Two indexes exist for the hot read paths, declared in the `CREATE TABLE` blocks
+**and** as guarded `information_schema` migrations at the bottom of the file so an
+existing database picks them up: `booking_occurrences (provider_id, scheduled_at)`
+(provider lists, per-visit conflict checks, the missed-work sweep — the FK index
+only covers `provider_id`) and `service_providers (city, status)` (active-roster
+matching for `/api/availability` and auto-assignment, which had no index at all).
 
 `DATETIME` columns hold **Singapore wall-clock time**, but mysql2 hands them back
 as JS `Date`s built in the *process* timezone. Doing date maths on such a value
@@ -383,6 +401,24 @@ timestamp (e.g. `2026-11-01T10:00:00+08:00`) for the real launch date; without i
 the gate runs a 30s demo countdown, then drops the visitor on Home. The demo
 deadline is stored in `localStorage` under `kynd:launchAt`, so once it has passed
 reloads go straight to the app — clear that key to see the landing page again.
+
+## Storefront bundle
+
+`src/App.jsx` code-splits every route with `React.lazy` (only Home, the layout and
+the launch gate stay in the entry chunk) and `vite.config.js` pins
+react/react-router and ionic into their own chunks. CSS is deliberately excluded
+from `manualChunks`: grouping the ionic stylesheet there makes the entry import
+that chunk and Vite then modulepreloads the ~1.1MB `@ionic/react` chunk on every
+page. Ionic is initialised by `src/lib/ionic.js`, imported only by the pages that
+render Ionic components (Cities, Support, DeleteAccount) — importing
+`setupIonicReact` in `main.jsx` puts it back on the critical path.
+
+Because routes are lazy, `src/entry-server.jsx` renders through
+`renderToPipeableStream` + `onAllReady` rather than `renderToString`, which would
+emit the Suspense fallback instead of the page. `npm run build:ssr` then
+`node server-ssr.mjs` prerenders full HTML (and the page's SEO tags) for every
+route.
+
 
 ## Deployment
 

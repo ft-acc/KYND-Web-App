@@ -1,3 +1,4 @@
+import '../lib/ionic' // sets up Ionic for this page (kept out of the entry chunk)
 import {
   IonList,
   IonItem,

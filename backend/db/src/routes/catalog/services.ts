@@ -1,6 +1,8 @@
 // services routes for the catalog router.
 import { Router } from 'express';
 import pool from '../../core/db';
+import { envInt } from '../../core/config';
+import { ttlCache, type TtlCache } from '../../core/cache';
 import { roundMoney, safeJson } from '../../core/values';
 import {
   publicCatalogAddonDto,
@@ -8,6 +10,23 @@ import {
   publicQuoteDto,
 } from '../../lib/publicCatalog';
 import { markupPct, workerCount, rateType, isAdminRequest, sellPrice, computeBaseCost } from './shared';
+
+// The storefront reads /catalog/services on almost every page (nav, listing,
+// service detail) and the payload is identical for anonymous callers, so the
+// public rows are memoised for a few seconds. Built lazily because no module may
+// read process.env at import time — server.ts loads .env after this graph runs.
+let publicServicesCache: TtlCache<any[]> | null = null;
+
+function catalogCacheSeconds(): number {
+  return envInt('CATALOG_CACHE_SECONDS', 30, 0, 600);
+}
+
+function getPublicServicesCache(): TtlCache<any[]> {
+  if (!publicServicesCache) {
+    publicServicesCache = ttlCache<any[]>(catalogCacheSeconds() * 1000);
+  }
+  return publicServicesCache;
+}
 
 export function register(router: Router) {
   router.get('/services', async (req, res) => {
@@ -22,6 +41,22 @@ export function register(router: Router) {
       if (req.query.subcategory_id) {
         filters.push('s.subcategory_id = ?');
         params.push(Number(req.query.subcategory_id));
+      }
+
+      // Admin responses carry partner cost and markup, so they are neither
+      // cached nor marked publicly cacheable.
+      const cacheKey = `${req.query.category_id || ''}|${req.query.subcategory_id || ''}`;
+      const cache = getPublicServicesCache();
+      const ttlSeconds = catalogCacheSeconds();
+      const cacheControl = ttlSeconds > 0
+        ? `public, max-age=${ttlSeconds}, stale-while-revalidate=60`
+        : 'no-store';
+      if (!includeInternalPricing) {
+        const hit = cache.get(cacheKey);
+        if (hit) {
+          res.setHeader('Cache-Control', cacheControl);
+          return res.status(200).json({ data: hit });
+        }
       }
 
       // Keep pricing inputs available for admin responses; public DTOs only
@@ -58,6 +93,8 @@ export function register(router: Router) {
           ? service
           : publicCatalogServiceDto(service, sellPrice(service));
       });
+      if (!includeInternalPricing) cache.set(cacheKey, data);
+      res.setHeader('Cache-Control', includeInternalPricing ? 'private, no-store' : cacheControl);
       return res.status(200).json({ data });
     } catch (err) {
       console.error('[GET /api/catalog/services]', err);

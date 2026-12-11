@@ -134,7 +134,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     const initialData = await getCatalogData()
-    const { appHtml, headHtml, statusCode } = render(url, { basename: APP_BASE, initialData })
+    const { appHtml, headHtml, statusCode } = await render(url, { basename: APP_BASE, initialData })
     const html = injectSsr(template, { appHtml, headHtml, initialData })
     res.writeHead(statusCode || 200, {
       'Content-Type': 'text/html; charset=utf-8',

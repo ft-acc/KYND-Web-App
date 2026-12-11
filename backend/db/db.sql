@@ -202,6 +202,9 @@ CREATE TABLE IF NOT EXISTS service_providers (
   working_hours JSON,
   joined DATE DEFAULT (CURRENT_DATE),
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  -- Matching looks up active providers in the booking's city on every
+  -- availability check and auto-assignment; without this it is a full scan.
+  KEY idx_service_providers_city_status (city, status),
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
@@ -361,6 +364,9 @@ CREATE TABLE IF NOT EXISTS booking_occurrences (
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY unique_booking_occurrence (booking_id, seq),
   KEY idx_occurrence_due (status, scheduled_at),
+  -- Provider lists, per-visit conflict checks and the missed-work sweep all
+  -- filter by provider and a date window; the FK index only covers provider_id.
+  KEY idx_occurrence_provider (provider_id, scheduled_at),
   FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE,
   FOREIGN KEY (provider_id) REFERENCES service_providers(id) ON DELETE SET NULL
 );
@@ -869,6 +875,25 @@ SET @stmt := IF(
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'service_booking_modes'
       AND INDEX_NAME = 'unique_service_mode') = 0,
   'ALTER TABLE service_booking_modes ADD UNIQUE KEY unique_service_mode (service_id, mode)',
+  'DO 0');
+PREPARE stmt FROM @stmt; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- Indexes for the hot read paths: provider-scoped visit lookups and
+-- active-roster matching by city. CREATE TABLE above already carries them for a
+-- fresh import; these guarded ALTERs add them to an existing database.
+SET @stmt := IF(
+  (SELECT COUNT(*) FROM information_schema.STATISTICS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'booking_occurrences'
+      AND INDEX_NAME = 'idx_occurrence_provider') = 0,
+  'ALTER TABLE booking_occurrences ADD KEY idx_occurrence_provider (provider_id, scheduled_at)',
+  'DO 0');
+PREPARE stmt FROM @stmt; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @stmt := IF(
+  (SELECT COUNT(*) FROM information_schema.STATISTICS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'service_providers'
+      AND INDEX_NAME = 'idx_service_providers_city_status') = 0,
+  'ALTER TABLE service_providers ADD KEY idx_service_providers_city_status (city, status)',
   'DO 0');
 PREPARE stmt FROM @stmt; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
