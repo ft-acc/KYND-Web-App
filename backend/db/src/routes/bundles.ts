@@ -347,6 +347,13 @@ function bundleListCache(): TtlCache<PublicBundle[]> {
   return listStore;
 }
 
+// Superadmin edits (routes/admin-bundles.ts) call this so a new or changed
+// bundle is visible on the next request instead of after the cache TTL.
+export function clearPublicBundleCache(): void {
+  cache = null;
+  listStore = null;
+}
+
 // Listing cards only need a slice of the full payload.
 router.get('/', async (_req, res) => {
   const bundles = await cached(bundleListCache(), 'all', listBundles);

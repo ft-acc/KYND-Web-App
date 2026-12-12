@@ -17,6 +17,7 @@ import {
   HeartHandshake,
   Handshake,
   FileText,
+  Gift,
 } from "lucide-react";
 import clsx from "clsx";
 import { useEffect, useState } from "react";
@@ -34,6 +35,7 @@ const navItems = [
   { label: "Jobs", href: "/orders", icon: ShoppingCart },
   { label: "Catalog", href: "/catalog-services", icon: Layers },
   { label: "Add-ons", href: "/addons", icon: PackagePlus },
+  { label: "Occasions", href: "/bundles", icon: Gift },
   { label: "Help moments", href: "/help-moments", icon: HeartHandshake },
   { label: "Field Agents", href: "/pro", icon: Wrench },
   { label: "Partners", href: "/vendors", icon: Handshake },

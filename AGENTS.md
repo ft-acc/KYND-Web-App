@@ -318,6 +318,18 @@ failing. A slot may instead name a subcategory (`{ subcategory: 'General Home
 Cleaning' }`), which writes `bundle_items.subcategory_id` so the page offers the
 live variants — `Weekly Reset` uses that form for its house clean.
 
+Superadmin > Occasions (`/bundles`, `superadmin/src/pages/Bundles.tsx`) authors
+bundles without a deploy or a seed script: `GET/POST /api/admin/bundles`,
+`PUT/PATCH/DELETE /api/admin/bundles/:id`, `GET /api/admin/bundles/options`
+(services, subcategories, add-ons, campaigns for the pickers),
+`POST /api/admin/bundles/campaigns` and `PATCH .../campaigns/:id`
+(`src/routes/admin-bundles.ts`). The admin prefix is deliberate — the public
+allowlist matches every GET under `/api/bundles`, so a draft list there would be
+anonymous. Every write calls `clearPublicBundleCache()` (exported by
+`routes/bundles.ts`) so a new or edited bundle is live on the next request. The
+editor validates catalog ids, replaces items/suggestions in one transaction, and
+requires a campaign for a promotional bundle.
+
 Storefront: `/help` (`src/pages/Occasions.jsx`) is the occasion hub and
 `/bundles/:slug` (`src/pages/BundleDetail.jsx` + `components/bundles/*`) is the
 bundle page; `/help/:slug` stays the subcategory browse page. "Continue" adds the

@@ -5,6 +5,7 @@ import Dashboard from './pages/Dashboard'
 import Clients from './pages/Clients'
 import Orders from './pages/Orders'
 import Addons from './pages/Addons'
+import Bundles from './pages/Bundles'
 import CatalogServices from './pages/CatalogServices'
 import Pro from './pages/Pro'
 import VendorManagement from './pages/VendorManagement'
@@ -29,6 +30,7 @@ export default function App() {
         <Route path="/orders" element={<Orders />} />
         <Route path="/catalog-services" element={<CatalogServices />} />
         <Route path="/addons" element={<Addons />} />
+        <Route path="/bundles" element={<Bundles />} />
         <Route path="/help-moments" element={<ServiceSubcategories />} />
         <Route path="/pro" element={<Pro />} />
         <Route path="/vendors" element={<VendorManagement />} />
