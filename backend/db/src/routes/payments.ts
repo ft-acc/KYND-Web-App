@@ -99,6 +99,9 @@ router.post('/quote', async (req, res) => {
       referralCode: body.referralCode,
       userId: session.id,
       scheduledAt: body.scheduledAt || null,
+      bundleSlug: typeof body.bundleSlug === 'string' ? body.bundleSlug : null,
+      bundleId: body.bundleId ?? null,
+      campaignCode: typeof body.campaignCode === 'string' ? body.campaignCode : null,
     });
     return res.json(priced);
   } catch (error: any) {
@@ -189,6 +192,9 @@ router.post('/create-intent', async (req, res) => {
       referralCode,
       userId: session.id,
       scheduledAt: body.scheduledAt || null,
+      bundleSlug: typeof body.bundleSlug === 'string' ? body.bundleSlug : null,
+      bundleId: body.bundleId ?? null,
+      campaignCode: typeof body.campaignCode === 'string' ? body.campaignCode : null,
     });
     if (requestedOffer === 'first' && priced.offerId !== 'first') {
       return res.status(409).json({ error: 'The first-booking discount is no longer available.' });
@@ -254,6 +260,11 @@ router.post('/create-intent', async (req, res) => {
       recurring: schedule === 'recurring',
       pricedTotal: priced.total,
       discount: priced.discount,
+      bundleDiscount: priced.bundleDiscount,
+      campaignDiscount: priced.campaignDiscount,
+      bookingFee: priced.bookingFee,
+      bundleSlug: priced.bundleSlug,
+      campaignCode: priced.campaignCode,
       items: priced.items,
       addOns: priced.addOns,
     });

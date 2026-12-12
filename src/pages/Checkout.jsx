@@ -9,6 +9,7 @@ import { usePrefillDetails, rememberedPayment } from '../lib/lastBooking'
 import { saveLastOrder } from '../lib/lastOrder'
 import { formatSingaporePhoneInput, isValidSingaporePhone } from '../lib/phone'
 import { pickBestOffer } from '../lib/offers'
+import SingaporeNotice from '../components/SingaporeNotice'
 
 const PAY_METHODS = [
   { id: 'card', label: 'Card', icon: CreditCard },
@@ -25,6 +26,7 @@ const Field = ({ label, children }) => (
 const inputCls = 'w-full rounded-lg border border-lightstone px-3 py-2 text-sm focus:outline-none focus:border-terracotta focus:ring-2 focus:ring-terracotta/25'
 
 const NOTES_MAX = 500
+const CHECKOUT_STEPS = ['Details', 'Payment', 'Review & pay']
 
 export default function Checkout() {
   const { items: cartItems, clear } = useCart()
@@ -48,6 +50,11 @@ export default function Checkout() {
   const [serverQuote, setServerQuote] = useState(null)
   const [quoteLoading, setQuoteLoading] = useState(false)
   const [quoteRetry, setQuoteRetry] = useState(0)
+  // Three-step wizard: details → payment → review & pay. ServiceDetail can hand
+  // off at step 2 when it already collected the contact + address.
+  const [step, setStep] = useState(() => (state?.step === 2 ? 2 : 1))
+  const [agreed, setAgreed] = useState(false)
+  const [stepError, setStepError] = useState('')
 
   // A returning customer's details — saved profile first, else most recent booking.
   const prefill = usePrefillDetails()
@@ -65,6 +72,24 @@ export default function Checkout() {
     }
   }
   const draft = restoredCheckoutDraft.current || {}
+  // A bundle hand-off (BundleDetail → cart → checkout): the slug, campaign code
+  // and ticked add-ons live here so the server can re-price the bundle. The
+  // discount and fee are always computed server-side from these ids.
+  const bundleDraft = useRef(undefined)
+  if (bundleDraft.current === undefined) {
+    try {
+      const raw = sessionStorage.getItem('kynd.bundleDraft')
+      bundleDraft.current = raw ? JSON.parse(raw) : null
+    } catch {
+      bundleDraft.current = null
+    }
+  }
+  const bundleInfo = bundleDraft.current || null
+  const bundleSlug = bundleInfo?.bundleSlug || null
+  const campaignCode = bundleInfo?.campaignCode || null
+  const addOns = Array.isArray(state?.addOns) && state.addOns.length > 0
+    ? state.addOns
+    : Array.isArray(bundleInfo?.addOns) ? bundleInfo.addOns : []
   const items = Array.isArray(state?.items) && state.items.length > 0
     ? state.items
     : Array.isArray(draft.items) && draft.items.length > 0
@@ -100,12 +125,14 @@ export default function Checkout() {
   }, [])
   const quotePayload = {
     items,
-    addOns: state?.addOns || [],
+    addOns,
     schedule,
     recurrence: recurrence || null,
     scheduledAt: scheduledAt || null,
     offer: activeOffer,
     referralCode: state?.referralCode || null,
+    bundleSlug,
+    campaignCode,
   }
   const quoteKey = JSON.stringify(quotePayload)
 
@@ -231,11 +258,13 @@ export default function Checkout() {
   const buildOrder = () => {
     return {
       items: pricedQuote?.items || items,
-      addOns: pricedQuote?.addOns || state?.addOns || [],
+      addOns: pricedQuote?.addOns || addOns,
       total: displayTotal,
       schedule, scheduledAt, cadence, recurrence,
       offer: activeOffer,
       referralCode: pricedQuote?.referralCode || state?.referralCode || null,
+      bundleSlug: pricedQuote?.bundleSlug || bundleSlug,
+      campaignCode: pricedQuote?.campaignCode || campaignCode,
       contact: { name, phone, address, city, pincode, area: selectedArea },
       notes: notes.trim(),
       payment: pay
@@ -266,6 +295,11 @@ export default function Checkout() {
       items: data.items || order.items,
       addOns: data.addOns || order.addOns,
       discount: data.discount ?? order.discount,
+      bundleDiscount: data.bundleDiscount ?? order.bundleDiscount,
+      campaignDiscount: data.campaignDiscount ?? order.campaignDiscount,
+      bookingFee: data.bookingFee ?? order.bookingFee,
+      bundleSlug: data.bundleSlug ?? order.bundleSlug,
+      campaignCode: data.campaignCode ?? order.campaignCode,
       provider: data.provider,
       cadence: data.cadence || order.cadence,
       recurrence: data.recurrence || order.recurrence,
@@ -273,6 +307,9 @@ export default function Checkout() {
     saveLastOrder(user?.id, orderWithId)
     addBooking(orderWithId)
     clear()
+    // The bundle identity is spent once the order exists; a later single-service
+    // booking must not inherit the bundle discount.
+    try { sessionStorage.removeItem('kynd.bundleDraft') } catch {}
     navigate('/booking/confirmed', { state: orderWithId, replace: true })
   }
 
@@ -302,8 +339,48 @@ export default function Checkout() {
     navigate('/login', { state: { from: pathname } })
   }
 
+  // Step 1 → 2 validates the details, 2 → 3 needs a priced quote and a signed-in
+  // customer, and only step 3 actually submits the order.
+  const goNext = () => {
+    if (step === 1) {
+      const nextErrors = hasErrors()
+      if (Object.keys(nextErrors).length) {
+        setStepError(
+          nextErrors.name || nextErrors.phone || nextErrors.address || nextErrors.area ||
+            nextErrors.pincode || 'Please complete your details.'
+        )
+        return
+      }
+      setStepError('')
+      setPayError(null)
+      setStep(2)
+      return
+    }
+    if (step === 2) {
+      if (!token) {
+        saveDraftAndSignIn()
+        return
+      }
+      if (!quoteMatchesCurrent || quoteLoading || !pricedQuote) {
+        setPayError('Please wait while we confirm the current price.')
+        return
+      }
+      setStepError('')
+      setPayError(null)
+      setStep(3)
+    }
+  }
+
   const submit = async (e) => {
     e.preventDefault()
+    if (step < 3) {
+      goNext()
+      return
+    }
+    if (!agreed) {
+      setPayError('Please accept the terms to continue.')
+      return
+    }
     if (!token) {
       saveDraftAndSignIn()
       return
@@ -345,7 +422,7 @@ export default function Checkout() {
         credentials: 'include',
         body: JSON.stringify({
           items: items,
-          addOns: state?.addOns || [],
+          addOns: addOns,
           schedule: order.schedule,
           scheduledAt: order.scheduledAt || null,
           offer: order.offer || null,
@@ -354,6 +431,8 @@ export default function Checkout() {
           cadence: order.cadence || null,
           notes: order.notes || '',
           contact: order.contact,
+          bundleSlug: order.bundleSlug || null,
+          campaignCode: order.campaignCode || null,
           returnUrl: appUrl('/booking/confirmed'),
         }),
       })
@@ -364,6 +443,11 @@ export default function Checkout() {
       order.items = data.items || order.items
       order.addOns = data.addOns || order.addOns
       order.discount = data.discount ?? order.discount
+      order.bundleDiscount = data.bundleDiscount ?? order.bundleDiscount
+      order.campaignDiscount = data.campaignDiscount ?? order.campaignDiscount
+      order.bookingFee = data.bookingFee ?? order.bookingFee
+      order.bundleSlug = data.bundleSlug ?? order.bundleSlug
+      order.campaignCode = data.campaignCode ?? order.campaignCode
 
       // Store order data for verification after payment redirect
       localStorage.setItem('kynd.pendingOrder', JSON.stringify({
@@ -438,6 +522,8 @@ export default function Checkout() {
         </nav>
         <h1 className="font-heading text-3xl md:text-4xl font-extrabold text-charcoal">Checkout</h1>
 
+        <SingaporeNotice className="mt-4" />
+
         {!token && (
           <div className="mt-5 rounded-2xl border border-terracotta/30 bg-accent-50/80 p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
@@ -501,8 +587,33 @@ export default function Checkout() {
           </div>
         )}
 
+        <ol className="mt-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold" aria-label="Checkout steps">
+          {CHECKOUT_STEPS.map((label, index) => {
+            const number = index + 1
+            const active = step === number
+            const done = step > number
+            return (
+              <li key={label} className="flex items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className={`grid place-items-center w-6 h-6 rounded-full text-[11px] ${active ? 'bg-terracotta text-white' : done ? 'bg-sage text-white' : 'bg-lightstone text-warmgrey'}`}
+                >
+                  {done ? '✓' : number}
+                </span>
+                <span className={active ? 'text-charcoal' : 'text-warmgrey'} aria-current={active ? 'step' : undefined}>
+                  {label}
+                </span>
+                {number < CHECKOUT_STEPS.length && <span className="w-5 h-px bg-lightstone" aria-hidden="true" />}
+              </li>
+            )
+          })}
+        </ol>
+        {stepError && <p className="mt-3 text-xs font-semibold text-red-600">{stepError}</p>}
+
         <form onSubmit={submit} className="mt-8 grid lg:grid-cols-[1fr_360px] gap-8">
           <div className="space-y-6">
+            {step === 1 && (
+            <>
             <div className="rounded-2xl bg-white ring-1 ring-lightstone p-5">
               <h2 className="font-heading font-bold text-charcoal">Contact</h2>
               <div className="mt-4 grid sm:grid-cols-2 gap-4">
@@ -580,7 +691,10 @@ export default function Checkout() {
                 <p className="mt-1 text-right text-[11px] text-warmgrey">{notes.length}/{NOTES_MAX}</p>
               </div>
             </div>
+            </>
+            )}
 
+            {step === 2 && (
             <div className="rounded-2xl bg-white ring-1 ring-lightstone p-5">
               <h2 className="font-heading font-bold text-charcoal">Payment method</h2>
               {isRecurring && (
@@ -613,6 +727,68 @@ export default function Checkout() {
               </div>
               <p className="mt-3 flex items-center gap-1.5 text-[11px] text-warmgrey"><ShieldCheck className="w-3.5 h-3.5 text-terracotta" /> {pay === 'cod' ? 'Pay your Field Agent in cash after the service.' : 'Secure online payment processed by Airwallex.'}</p>
             </div>
+            )}
+
+            {step === 3 && (
+            <div className="space-y-6">
+              <div className="rounded-2xl bg-white ring-1 ring-lightstone p-5">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="font-heading font-bold text-charcoal">Review &amp; pay</h2>
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    className="text-xs font-semibold text-terracotta hover:underline"
+                  >
+                    Edit details
+                  </button>
+                </div>
+                <dl className="mt-4 grid sm:grid-cols-2 gap-4 text-sm">
+                  <div>
+                    <dt className="text-xs font-semibold text-warmgrey">Name</dt>
+                    <dd className="text-charcoal">{name || '—'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-semibold text-warmgrey">Phone</dt>
+                    <dd className="text-charcoal">{phone || '—'}</dd>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <dt className="text-xs font-semibold text-warmgrey">Service address</dt>
+                    <dd className="text-charcoal">
+                      {[address, selectedArea, pincode].filter(Boolean).join(', ') || '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-semibold text-warmgrey">Payment</dt>
+                    <dd className="text-charcoal">{pay === 'cod' ? 'Cash after service' : 'Card'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-semibold text-warmgrey">Schedule</dt>
+                    <dd className="text-charcoal">{scheduleLabel}</dd>
+                  </div>
+                </dl>
+                {notes.trim() && (
+                  <p className="mt-4 text-xs text-warmgrey">
+                    Notes: <span className="text-charcoal">{notes.trim()}</span>
+                  </p>
+                )}
+              </div>
+
+              <label className="flex items-start gap-3 rounded-2xl bg-white ring-1 ring-lightstone p-5 text-sm text-charcoal">
+                <input
+                  type="checkbox"
+                  checked={agreed}
+                  onChange={e => setAgreed(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-terracotta"
+                />
+                <span>
+                  I agree to the{' '}
+                  <Link to="/tnc" className="font-semibold text-terracotta hover:underline">Terms &amp; Conditions</Link>{' '}
+                  and the{' '}
+                  <Link to="/cancellation-policy" className="font-semibold text-terracotta hover:underline">cancellation policy</Link>.
+                </span>
+              </label>
+            </div>
+            )}
           </div>
 
           <aside className="lg:sticky lg:top-28 self-start">
@@ -625,21 +801,64 @@ export default function Checkout() {
                     <span>S${(it.priceFrom * it.qty).toFixed(2)}</span>
                   </li>
                 ))}
+                {(pricedQuote?.addOns || []).map(a => (
+                  <li key={`addon-${a.id}`} className="flex justify-between gap-2 text-warmgrey">
+                    <span className="truncate">+ {a.name}</span>
+                    <span>S${Number(a.price).toFixed(2)}</span>
+                  </li>
+                ))}
               </ul>
               <div className="mt-4 pt-4 border-t text-xs text-warmgrey">{scheduleLabel}</div>
+              {bundleInfo?.bundleName && (
+                <div className="mt-2 text-xs font-semibold text-terracotta">{bundleInfo.bundleName}</div>
+              )}
               {pricedQuote?.discount > 0 && (
                 <div className="mt-2 flex items-center justify-between text-xs font-semibold text-sage">
                   <span>
-                    Discount{autoOffer ? ' (Best deal auto-applied)' : ''}
+                    {pricedQuote.bundleDiscount > 0
+                      ? 'Bundle discount'
+                      : pricedQuote.campaignDiscount > 0
+                        ? `Campaign ${pricedQuote.campaignCode || ''}`.trim()
+                        : `Discount${autoOffer ? ' (Best deal auto-applied)' : ''}`}
                   </span>
                   <span>-S${Number(pricedQuote.discount).toFixed(2)}</span>
+                </div>
+              )}
+              {pricedQuote?.bookingFee > 0 && (
+                <div className="mt-2 flex items-center justify-between text-xs text-charcoal">
+                  <span>Booking fee (non-refundable)</span>
+                  <span>S${Number(pricedQuote.bookingFee).toFixed(2)}</span>
                 </div>
               )}
               <div className="mt-3 flex justify-between font-bold text-charcoal">
                 <span>Total</span><span>{quoteLoading ? 'Updating…' : `S$${displayTotal.toFixed(2)}`}</span>
               </div>
               {payError && <p className="mt-3 text-xs text-red-600">{payError}</p>}
-              {token && !quoteLoading && !quoteMatchesCurrent ? (
+              {step < 3 ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={goNext}
+                    disabled={step === 2 && !!token && quoteLoading}
+                    className="mt-5 w-full rounded-full bg-terracotta hover:bg-charcoal disabled:opacity-60 text-white font-semibold py-3 transition"
+                  >
+                    {step === 1 ? 'Continue to payment' : token ? 'Review order' : 'Sign in & review'}
+                  </button>
+                  {step > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStepError('')
+                        setPayError(null)
+                        setStep(step - 1)
+                      }}
+                      className="mt-2 w-full rounded-full border border-lightstone text-charcoal text-sm font-semibold py-2.5 hover:border-terracotta transition"
+                    >
+                      {step === 3 ? 'Back to payment' : 'Back to details'}
+                    </button>
+                  )}
+                </>
+              ) : token && !quoteLoading && !quoteMatchesCurrent ? (
                 <button
                   type="button"
                   onClick={() => setQuoteRetry((n) => n + 1)}
@@ -649,13 +868,15 @@ export default function Checkout() {
                 </button>
               ) : (
                 <button
-                  disabled={submitting || (!!token && quoteLoading)}
+                  disabled={submitting || !agreed || (!!token && quoteLoading)}
                   className="mt-5 w-full rounded-full bg-terracotta hover:bg-charcoal disabled:opacity-60 text-white font-semibold py-3 transition"
                 >
                   {submitting
                     ? 'Processing…'
                     : token && quoteLoading
                       ? 'Updating price…'
+                    : !agreed
+                      ? 'Accept terms to continue'
                     : pay === 'cod'
                       ? `Place booking · S$${displayTotal.toFixed(2)}`
                       : `Pay & confirm · S$${displayTotal.toFixed(2)}`}

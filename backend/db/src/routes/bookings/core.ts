@@ -84,6 +84,9 @@ export function register(router: Router) {
         addOns,
         offer,
         paymentIntentId,
+        bundleSlug,
+        bundleId,
+        campaignCode,
       } = body;
       // Never trust client-supplied booking status — new bookings always start upcoming.
       const status = 'upcoming';
@@ -180,6 +183,9 @@ export function register(router: Router) {
         userId,
         scheduledAt: schedule === 'instant' ? null : String(scheduledAt),
         paymentIntentId: requestedPaymentIntentId || undefined,
+        bundleSlug: typeof bundleSlug === 'string' ? bundleSlug : null,
+        bundleId: bundleId ?? null,
+        campaignCode: typeof campaignCode === 'string' ? campaignCode : null,
       });
       const total = priced.total;
       const pricedItems = priced.items;
@@ -270,8 +276,9 @@ export function register(router: Router) {
           `INSERT INTO bookings (
           booking_id, items, total, schedule, scheduled_at, cadence, recurrence,
           contact_name, contact_phone, contact_address, contact_city, contact_pincode, contact_area,
-          notes, payment, referral_code, payment_intent_id, placed_at, status, history, user_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          notes, payment, referral_code, payment_intent_id, placed_at, status, history, user_id,
+          bundle_id, bundle_slug, campaign_code, bundle_discount, booking_fee
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             bookingId,
             JSON.stringify([
@@ -304,7 +311,12 @@ export function register(router: Router) {
             placedAtSgt,
             status,
             JSON.stringify([{ at: placedAtSgt, type: 'created', note: 'Booking placed' }]),
-            userId
+            userId,
+            priced.bundleId,
+            priced.bundleSlug,
+            priced.campaignCode,
+            priced.bundleDiscount,
+            priced.bookingFee
           ]
         );
         bookingDbId = (result as any).insertId;
@@ -429,6 +441,11 @@ export function register(router: Router) {
         items: pricedItems,
         addOns: pricedAddOns,
         discount: priced.discount,
+        bundleDiscount: priced.bundleDiscount,
+        campaignDiscount: priced.campaignDiscount,
+        bookingFee: priced.bookingFee,
+        bundleSlug: priced.bundleSlug,
+        campaignCode: priced.campaignCode,
         cadence: plan?.cadence || null,
         recurrence: plan
       });

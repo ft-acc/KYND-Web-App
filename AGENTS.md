@@ -130,7 +130,7 @@ is written for **MySQL 8**, where:
 - expression defaults need parentheses: `DEFAULT (CURRENT_DATE)`.
 
 `mysql` aborts on the first error, so a mistake leaves a half-created schema that
-surfaces as `500`s from `/api/*`. A clean import creates **51 tables**.
+surfaces as `500`s from `/api/*`. A clean import creates **58 tables**.
 
 Three indexes exist for the hot read paths, declared in the `CREATE TABLE` blocks
 **and** as guarded `information_schema` migrations at the bottom of the file so an
@@ -267,6 +267,87 @@ session) plus a first-session calendar. "Monthly" sends the `fourweekly` preset
   shows the same set in a pinned urgency banner with a "Mark completed" action,
   and the superadmin Orders page flags rows whose slot passed (`dueAt` in
   `Orders.tsx` — recurring bookings compare the earliest open occurrence).
+
+## Occasion bundles & the booking fee
+
+Occasion bundles are catalog rows, not hardcoded pages:
+`bundles` (slug, occasion, `discount_pct`, `min_services`, `is_promotional`,
+`campaign_id`, `status`) + `bundle_items` (which catalog services, required vs
+optional, qty caps) + `bundle_suggestions` (add-on upsells). A permanent bundle
+stands alone; a promotional one points at a `campaigns` row that owns the date
+window, coupon code and `max_redemptions` — redemptions land in
+`campaign_redemptions`. Declared last in `db.sql` (they reference `bookings`,
+`catalog_services`, `catalog_subcategories`), so a clean import must still be
+run in file order. On an existing database apply
+`node scripts/migrate-bundles.mjs` (report) then `--apply` from `backend/db`
+before deploying a build that reads them; it is idempotent and also adds the
+nine `bookings` columns (`bundle_id`, `bundle_slug`, `campaign_code`,
+`booking_fee`, `booking_fee_paid_at`, `bundle_discount`, `quote_total`,
+`quote_expires_at`, `quote_accepted_at`).
+
+`priceOrder()` (`src/lib/pricing.ts`) stays the single pricing authority. It now
+returns `subtotal / discount / bundleDiscount / campaignDiscount / bookingFee /
+total` — `subtotal` is the **pre-discount** gross, so a receipt reads
+`subtotal - discount + bookingFee = total` — plus `bundleId` / `bundleSlug` /
+`campaignCode` describing what actually applied. It accepts `bundleId` /
+`bundleSlug` / `campaignCode`: a live bundle (and, when promotional, a campaign
+inside its window) discounts the **service** subtotal by `bundles.discount_pct`,
+clamped 0–50%, once at least `min_services` services are priced; add-ons are
+never discounted. That replaces — never stacks with — the generic
+`offer=bundle` discount, so `POST /api/bundles/:slug/price`, `/payments/quote`,
+`/payments/create-intent` and `POST /api/bookings` all produce the same figure.
+The coupon code is resolved against the live campaign row inside the pricing
+call (window and redemption cap checked in SQL against SGT wall-clock), never
+trusted from the client, and a missing `campaigns` table just yields no
+discount.
+
+`src/routes/bundles.ts` (mounted at `/api/bundles`, public allowlist in
+`core/session.ts`) serves the storefront: `GET /` lists live bundles with
+`fromPrice`, `GET /:slug` resolves the slots against the live catalog — per-slot
+unit prices come from `priceOrder()`, a subcategory-only slot ships its live
+variants, a service without a usable rule comes back `quoteOnly` — and
+`POST /:slug/price` previews the ticked selection. Reads are cached with
+`core/cache.ts` on `CATALOG_CACHE_SECONDS` and sent `public, max-age=<ttl>`;
+a missing slug is never cached. The price endpoint rejects any id that is not a
+bundle item/variant/suggestion, so the preview cannot be used to price arbitrary
+carts, and it is throttled by the `bundle-price` policy in `core/rateLimit.ts`
+(60 per 15 min per IP). `node scripts/seed-bundles.mjs` (report, `--apply` to
+write) seeds the six permanent bundles plus the `XMAS2026` / `CNY2027` campaign
+drafts; it matches services by name and reports unmatched slots rather than
+failing. A slot may instead name a subcategory (`{ subcategory: 'General Home
+Cleaning' }`), which writes `bundle_items.subcategory_id` so the page offers the
+live variants — `Weekly Reset` uses that form for its house clean.
+
+Storefront: `/help` (`src/pages/Occasions.jsx`) is the occasion hub and
+`/bundles/:slug` (`src/pages/BundleDetail.jsx` + `components/bundles/*`) is the
+bundle page; `/help/:slug` stays the subcategory browse page. "Continue" adds the
+ticked services to the cart as ordinary lines and stashes `kynd.bundleDraft`
+(`bundleSlug`, `campaignCode`, the ticked `addOns` — they have no cart line) in
+`sessionStorage`. Checkout reads that draft, sends `bundleSlug`/`campaignCode`
+with every quote, payment-intent and booking call, shows the bundle name, the
+bundle/campaign discount and the booking-fee line in its summary, and removes
+the draft once the booking exists so a later single-service order cannot inherit
+the discount. The card-recovery snapshot keeps the same three fields
+(`ORDER_FIELDS` in `src/lib/paymentCheckouts.ts`), and `POST /api/bookings`
+persists `bundle_id` / `bundle_slug` / `campaign_code` / `bundle_discount` /
+`booking_fee` on the row. A quote-only slot (no price) blocks the hand-off with a
+visible notice instead of being dropped from the total.
+
+The flat booking fee is server-owned: `BOOKING_FEE_SGD` (default `100`) and
+`BOOKING_FEE_SCOPE` = `off` | `bundle` | `all` (default `off`, so the fee is 0
+until the fee-policy questions are signed off; unrecognised values fall back to
+`off`). The fee is added after every discount, is never discounted itself and
+never enters vendor earnings — `bookingFeeFor(bundle)` in
+`src/core/config.ts` is the only place the scope is read. The fee line itself
+already ships: checkout's summary, the bundle page's sticky bar and the
+confirmation receipt all render `bookingFee` when it is above zero, so switching
+the scope on needs no UI change.
+
+"Help me plan it" consultations are `bundle_requests` (no money, no booking
+row); ops convert one into a `bookings` row with `is_custom_quote = 1` and
+version the offer in `booking_quotes`, reusing the existing quote → email →
+accept path. Geo hints are advisory only — no endpoint, CORS rule or payment
+check may read the client IP.
 
 ## Vendor Partner OS
 
@@ -458,6 +539,21 @@ Because routes are lazy, `src/entry-server.jsx` renders through
 emit the Suspense fallback instead of the page. `npm run build:ssr` then
 `node server-ssr.mjs` prerenders full HTML (and the page's SEO tags) for every
 route.
+
+`src/pages/Checkout.jsx` is a three-step wizard (`Details → Payment → Review &
+pay`) over the same fields it always had — a step indicator, per-step validation
+in `goNext()`, `Back` that preserves input, and a TnC checkbox gating the final
+pay button. It can be entered at step 2 via `location.state.step`, but only when
+the caller has already collected contact + address; Cart/ServiceDetail still
+enter at step 1. `src/components/ResumeBookingBar.jsx` is exit-intent only
+(top-edge pointer exit, `popstate`, or 25 s idle once the visitor has left the
+service page) and `dismissBookingResume()` in `src/lib/bookingResume.js` keeps it
+quiet for 30 minutes — never render it on first paint.
+
+`src/components/SingaporeNotice.jsx` reads `GET /api/geo` (public allowlist,
+`CF-IPCountry` header only, fails open) and shows one dismissible advisory line
+to visitors the edge explicitly reports as outside Singapore. It never blocks a
+booking: overseas customers booking for family here must be able to pay.
 
 
 ## Deployment

@@ -51,6 +51,10 @@ function confirmPaidOrder(pendingOrder, token, userId, expireSession) {
       id: data.id,
       placedAt: data.placedAt,
       provider: data.provider,
+      total: data.total ?? paidOrder.total,
+      discount: data.discount ?? paidOrder.discount,
+      bundleDiscount: data.bundleDiscount ?? paidOrder.bundleDiscount,
+      bookingFee: data.bookingFee ?? paidOrder.bookingFee,
       cadence: data.cadence || paidOrder.cadence,
       recurrence: data.recurrence || paidOrder.recurrence,
     }
@@ -261,7 +265,22 @@ export default function BookingConfirmed() {
                 {order.items.map(it => (
                   <li key={it.slug} className="flex justify-between"><span>{it.name} × {it.qty}</span><span>S${(it.priceFrom * it.qty).toFixed(2)}</span></li>
                 ))}
+                {(order.addOns || []).map(a => (
+                  <li key={`addon-${a.id}`} className="flex justify-between text-warmgrey"><span>+ {a.name}</span><span>S${Number(a.price).toFixed(2)}</span></li>
+                ))}
               </ul>
+              {order.discount > 0 && (
+                <div className="mt-2 flex justify-between text-sm font-semibold text-sage">
+                  <span>{order.bundleDiscount > 0 ? 'Bundle discount' : 'Discount'}</span>
+                  <span>-S${Number(order.discount).toFixed(2)}</span>
+                </div>
+              )}
+              {order.bookingFee > 0 && (
+                <div className="mt-2 flex justify-between text-sm text-charcoal">
+                  <span>Booking fee (non-refundable)</span>
+                  <span>S${Number(order.bookingFee).toFixed(2)}</span>
+                </div>
+              )}
               <div className="mt-3 pt-3 border-t flex justify-between font-bold text-charcoal"><span>Total</span><span>S${order.total.toFixed(2)}</span></div>
             </div>
           </div>

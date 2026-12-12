@@ -7,6 +7,7 @@ type Db = Pick<Pool, 'query'>;
 const ORDER_FIELDS = [
   'items', 'addOns', 'schedule', 'scheduledAt', 'cadence', 'recurrence',
   'offer', 'referralCode', 'contact', 'notes',
+  'bundleId', 'bundleSlug', 'campaignCode',
 ] as const;
 const TERMINAL_UNPAID_STATUSES = new Set(['CANCELLED', 'FAILED', 'EXPIRED']);
 

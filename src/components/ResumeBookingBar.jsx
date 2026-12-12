@@ -1,16 +1,21 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { ArrowRight, X } from 'lucide-react'
-import { clearBookingResume, getBookingResume } from '../lib/bookingResume'
+import { dismissBookingResume, getBookingResume, isResumeDismissed } from '../lib/bookingResume'
 import { iconForService } from '../lib/serviceIcon'
 import OptimizedImage from './OptimizedImage'
 
 const HIDDEN_PREFIXES = ['/services/', '/checkout', '/booking/confirmed', '/login', '/signup', '/chat/']
+// Idle time on another page before we assume the visitor has drifted away.
+const IDLE_MS = 25000
+const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'scroll', 'touchstart', 'wheel']
 
 export default function ResumeBookingBar() {
   const { pathname } = useLocation()
   const [draft, setDraft] = useState(() => getBookingResume())
   const [imgFailed, setImgFailed] = useState(false)
+  // Exit intent only: the bar must never render on first paint.
+  const [visible, setVisible] = useState(false)
 
   useEffect(() => {
     const sync = () => {
@@ -26,8 +31,43 @@ export default function ResumeBookingBar() {
     }
   }, [pathname])
 
-  if (!draft) return null
-  if (HIDDEN_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return null
+  const hidden =
+    !draft ||
+    isResumeDismissed() ||
+    HIDDEN_PREFIXES.some((prefix) => pathname.startsWith(prefix)) ||
+    pathname === draft.path
+
+  useEffect(() => {
+    setVisible(false)
+    if (hidden) return undefined
+
+    let idleTimer = 0
+    const show = () => setVisible(true)
+    // Desktop: pointer leaves through the top edge (towards the tab bar).
+    const onMouseOut = (event) => {
+      if (!event.relatedTarget && event.clientY <= 0) show()
+    }
+    // Mobile: back gesture / hardware back inside the SPA.
+    const onPopState = () => show()
+    const resetIdle = () => {
+      window.clearTimeout(idleTimer)
+      idleTimer = window.setTimeout(show, IDLE_MS)
+    }
+
+    document.addEventListener('mouseout', onMouseOut)
+    window.addEventListener('popstate', onPopState)
+    ACTIVITY_EVENTS.forEach((name) => window.addEventListener(name, resetIdle, { passive: true }))
+    resetIdle()
+
+    return () => {
+      window.clearTimeout(idleTimer)
+      document.removeEventListener('mouseout', onMouseOut)
+      window.removeEventListener('popstate', onPopState)
+      ACTIVITY_EVENTS.forEach((name) => window.removeEventListener(name, resetIdle))
+    }
+  }, [hidden, draft, pathname])
+
+  if (hidden || !draft || !visible) return null
 
   const Icon = iconForService(draft.serviceName)
   const priceText = draft.price != null ? `S$${Math.round(draft.price)}` : ''
@@ -75,8 +115,9 @@ export default function ResumeBookingBar() {
         <button
           type="button"
           onClick={() => {
-            clearBookingResume()
+            dismissBookingResume()
             setDraft(null)
+            setVisible(false)
           }}
           aria-label="Dismiss saved booking"
           className="shrink-0 p-1 text-white/60 hover:text-white transition"

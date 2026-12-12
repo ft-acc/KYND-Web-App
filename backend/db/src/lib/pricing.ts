@@ -9,7 +9,8 @@ import {
 } from './pricingRules';
 import { officeRecurringVisitTotal, recurringDiscountPct } from './recurringPricing';
 import { countAvailableReferralCredits, REFERRER_REWARD_AMOUNT } from './referrals';
-import { roundMoney, slugify } from '../core/values';
+import { roundMoney, slugify, sgtDateTime } from '../core/values';
+import { bookingFeeFor } from '../core/config';
 
 const MAX_ORDER_TOTAL = 50_000;
 export const MAX_CASH_ORDER_TOTAL = Math.max(
@@ -132,7 +133,21 @@ type RawAddon = { id?: number | string; source?: string };
 
 export type PricedOrder = {
   total: number;
+  /**
+   * Gross service + add-on total **before** any discount, so a receipt can show
+   * `subtotal - discount + bookingFee === total`. Never confuse it with the
+   * post-discount figure used inside `priceOrder()`.
+   */
+  subtotal: number;
   discount: number;
+  bundleDiscount: number;
+  campaignDiscount: number;
+  bookingFee: number;
+  /** Live bundle this order was priced against, when one resolved. */
+  bundleId: number | null;
+  bundleSlug: string | null;
+  /** Campaign code actually applied (normalised), else null. */
+  campaignCode: string | null;
   offerId: string | null;
   referralCode: string | null;
   items: Array<{
@@ -148,6 +163,92 @@ export type PricedOrder = {
 };
 
 /**
+ * Resolve a campaign code to a discount on the service subtotal (add-ons are
+ * never discounted). Returns null when the code is unknown, not live, outside
+ * its window or fully redeemed; a missing `campaigns` table (pre-migration) is
+ * treated the same way so checkout keeps working.
+ */
+async function resolveCampaignDiscount(
+  code: string,
+  base: number,
+  db: PricingDatabase
+): Promise<{ code: string; discount: number } | null> {
+  const normalised = String(code).trim().toUpperCase().slice(0, 40);
+  if (!normalised || base <= 0) return null;
+  const nowSgt = sgtDateTime(new Date());
+  try {
+    const [rows]: any = await db.query(
+      `SELECT code, discount_pct, discount_amount
+         FROM campaigns
+        WHERE code = ?
+          AND status = 'live'
+          AND (starts_at IS NULL OR starts_at <= ?)
+          AND (ends_at IS NULL OR ends_at >= ?)
+          AND (max_redemptions IS NULL OR redemption_count < max_redemptions)
+        LIMIT 1`,
+      [normalised, nowSgt, nowSgt]
+    );
+    const row = rows?.[0];
+    if (!row) return null;
+    const pct = Number(row.discount_pct);
+    const flat = Number(row.discount_amount);
+    let discount = 0;
+    if (Number.isFinite(pct) && pct > 0) discount = (base * pct) / 100;
+    else if (Number.isFinite(flat) && flat > 0) discount = flat;
+    if (discount <= 0) return null;
+    return { code: String(row.code), discount: roundMoney(Math.min(base, discount)) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolve the bundle a checkout came from. Only a live bundle — and, for a
+ * promotional one, a campaign inside its window — counts; an unknown slug or a
+ * pre-migration database yields `null` so the order is priced without a bundle
+ * discount. The percentage applies only when at least `min_services` priced
+ * services are in the order, which is the same rule the bundle page previews.
+ */
+async function resolveBundleDiscount(
+  ref: { bundleId?: number | string | null; bundleSlug?: string | null },
+  serviceCount: number,
+  db: PricingDatabase
+): Promise<{ id: number; slug: string; pct: number } | null> {
+  const slug = typeof ref.bundleSlug === 'string'
+    ? ref.bundleSlug.trim().toLowerCase().slice(0, 80)
+    : '';
+  const id = Number(ref.bundleId);
+  const hasId = Number.isFinite(id) && id > 0;
+  if (!slug && !hasId) return null;
+  const nowSgt = sgtDateTime(new Date());
+  try {
+    const [rows]: any = await db.query(
+      `SELECT b.id, b.slug, b.discount_pct, b.min_services
+         FROM bundles b
+         LEFT JOIN campaigns c ON c.id = b.campaign_id
+        WHERE b.status = 'live'
+          AND ${slug ? 'b.slug = ?' : 'b.id = ?'}
+          AND (b.campaign_id IS NULL
+               OR (c.status = 'live'
+                   AND (c.starts_at IS NULL OR c.starts_at <= ?)
+                   AND (c.ends_at IS NULL OR c.ends_at >= ?)))
+        LIMIT 1`,
+      slug ? [slug, nowSgt, nowSgt] : [id, nowSgt, nowSgt]
+    );
+    const row = rows?.[0];
+    if (!row) return null;
+    const resolved = { id: Number(row.id), slug: String(row.slug) };
+    const minServices = Math.max(1, Number(row.min_services) || 1);
+    if (serviceCount < minServices) return { ...resolved, pct: 0 };
+    const pct = Number(row.discount_pct);
+    if (!Number.isFinite(pct) || pct <= 0) return { ...resolved, pct: 0 };
+    return { ...resolved, pct: Math.min(50, pct) };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Recompute checkout total from catalog + pricing rules + addons.
  * Client-supplied prices/totals are ignored.
  */
@@ -161,6 +262,11 @@ export async function priceOrder(input: {
   scheduledAt?: string | null;
   referralCode?: string;
   paymentIntentId?: string;
+  /** Set when the order came from a bundle page; drives the booking fee scope. */
+  bundleId?: number | string | null;
+  bundleSlug?: string | null;
+  /** Coupon code typed at checkout; validated server-side, never priced client-side. */
+  campaignCode?: string | null;
 }, db: PricingDatabase = pool): Promise<PricedOrder> {
   const rawItems = Array.isArray(input.items) ? input.items : [];
   if (!rawItems.length) {
@@ -432,18 +538,45 @@ export async function priceOrder(input: {
     }
   }
 
+  // Coupon discount, validated against the live campaign row (never trusted from the client).
+  const campaign = input.campaignCode
+    ? await resolveCampaignDiscount(input.campaignCode, base, db)
+    : null;
+  const campaignDiscount = campaign?.discount ?? 0;
+
   const beforeDiscount = base + addonTotal;
-  const offerDiscount = computeOfferDiscount(
-    eligible.offerId,
-    beforeDiscount,
+  // A bundle order discounts the service subtotal (never the add-ons) once the
+  // minimum number of services is booked. It replaces the generic `offer=bundle`
+  // discount rather than stacking with it, and it is the same figure the bundle
+  // page previews through this call.
+  const bundle = await resolveBundleDiscount(
+    { bundleId: input.bundleId, bundleSlug: input.bundleSlug },
     pricedItems.length,
-    bundleDiscountPct
+    db
   );
+  const bundleOrderDiscount = bundle && bundle.pct > 0
+    ? roundMoney(base * (bundle.pct / 100))
+    : 0;
+  const offerDiscount = bundleOrderDiscount > 0
+    ? bundleOrderDiscount
+    : computeOfferDiscount(
+        eligible.offerId,
+        beforeDiscount,
+        pricedItems.length,
+        bundleDiscountPct
+      );
   const referralDiscount = eligible.referralCode
     ? Math.min(beforeDiscount, 15)
     : 0;
-  const discount = Math.min(beforeDiscount, offerDiscount + referralDiscount);
-  const total = roundMoney(Math.max(0, beforeDiscount - discount));
+  const discount = Math.min(
+    beforeDiscount,
+    offerDiscount + referralDiscount + campaignDiscount
+  );
+  const subtotal = roundMoney(Math.max(0, beforeDiscount - discount));
+  // The booking fee is its own line, applied after every discount and never
+  // discounted itself. Scope comes from config, so it is 0 until switched on.
+  const bookingFee = bookingFeeFor(Boolean(input.bundleId || input.bundleSlug));
+  const total = roundMoney(subtotal + bookingFee);
 
   if (!Number.isFinite(total) || total <= 0) {
     throw new PricingError('Order total must be greater than zero.');
@@ -454,7 +587,15 @@ export async function priceOrder(input: {
 
   return {
     total,
+    // Pre-discount gross: `subtotal - discount + bookingFee === total`.
+    subtotal: roundMoney(beforeDiscount),
     discount: roundMoney(discount),
+    bundleDiscount: roundMoney(offerDiscount),
+    campaignDiscount: roundMoney(campaignDiscount),
+    bookingFee,
+    bundleId: bundle?.id ?? null,
+    bundleSlug: bundle?.slug ?? null,
+    campaignCode: campaign?.code ?? null,
     offerId: eligible.offerId || (requestedOffer === 'refer' ? 'refer' : null),
     referralCode: eligible.referralCode,
     items: pricedItems,

@@ -155,3 +155,36 @@ export const corsMiddleware = cors({
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Helpr-Expected-Role'],
 });
+
+// ---------------------------------------------------------------------------
+// Flat, non-refundable booking fee.
+//
+// The amount is server-owned: the client never sends it. `BOOKING_FEE_SCOPE`
+// decides where it applies — 'off' keeps it out of totals (the default until
+// the checkout UI shows the line item), 'bundle' charges it once per bundle
+// booking, 'all' charges it on every booking. Anything unrecognised falls back
+// to 'off' so a typo can never start charging customers.
+// ---------------------------------------------------------------------------
+export type BookingFeeScope = 'off' | 'bundle' | 'all';
+
+export function bookingFeeScope(): BookingFeeScope {
+  const raw = env('BOOKING_FEE_SCOPE', 'off').toLowerCase();
+  return raw === 'bundle' || raw === 'all' ? raw : 'off';
+}
+
+export function bookingFeeAmount(): number {
+  const raw = env('BOOKING_FEE_SGD');
+  if (!raw) return 100;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0 || value > 5000) return 100;
+  return Math.round(value * 100) / 100;
+}
+
+/** Fee charged for this order, or 0 when the scope does not cover it. */
+export function bookingFeeFor(bundle: boolean): number {
+  const scope = bookingFeeScope();
+  if (scope === 'off') return 0;
+  if (scope === 'bundle' && !bundle) return 0;
+  return bookingFeeAmount();
+}
+

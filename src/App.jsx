@@ -36,6 +36,8 @@ const Account = lazy(() => import('./pages/Account'))
 const Bookings = lazy(() => import('./pages/Bookings'))
 const BookingDetail = lazy(() => import('./pages/BookingDetail'))
 const SubcategoryDetail = lazy(() => import('./pages/SubcategoryDetail'))
+const Occasions = lazy(() => import('./pages/Occasions'))
+const BundleDetail = lazy(() => import('./pages/BundleDetail'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
 // Shown while a lazy page chunk downloads. Deliberately layout-free and styled
@@ -115,6 +117,8 @@ export default function App() {
           <Route path="/bookings" element={<Bookings />} />
           <Route path="/bookings/:id" element={<BookingDetail />} />
           <Route path="/help/:slug" element={<SubcategoryDetail />} />
+          <Route path="/help" element={<Occasions />} />
+          <Route path="/bundles/:slug" element={<BundleDetail />} />
           <Route path="/tnc" element={<TnC />} />
           <Route path="/privacy-policy" element={<PrivacyPolicy />} />
           <Route path="/cancellation-policy" element={<CancellationPolicy />} />

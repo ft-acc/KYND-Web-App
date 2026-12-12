@@ -55,7 +55,19 @@ export default function Cart() {
   const [recurrence, setRecurrence] = useState({ type: 'preset', value: 'weekly' })
   const [customTimes, setCustomTimes] = useState(3)
   const [customUnit, setCustomUnit] = useState('week')
+  const [bundleDraft, setBundleDraft] = useState(null)
   const navigate = useNavigate()
+
+  // The bundle hand-off leaves its identity in sessionStorage; the cart itself
+  // only holds list prices, so the discount is applied at checkout.
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem('kynd.bundleDraft')
+      setBundleDraft(raw ? JSON.parse(raw) : null)
+    } catch {
+      setBundleDraft(null)
+    }
+  }, [])
 
   // Earliest bookable slot, one hour out — same 'YYYY-MM-DDTHH:mm' shape the
   // picker and the old datetime-local input share.
@@ -238,6 +250,12 @@ export default function Cart() {
               <div className="mt-4 pt-4 border-t flex justify-between font-bold text-charcoal">
                 <span>Total</span><span>S${subtotal.toFixed(2)}</span>
               </div>
+              {bundleDraft?.bundleName && (
+                <p className="mt-3 rounded-xl bg-sage/10 px-3 py-2 text-xs text-charcoal">
+                  {bundleDraft.bundleName}: your bundle discount
+                  {bundleDraft.addOns?.length ? ' and add-ons' : ''} are applied at checkout.
+                </p>
+              )}
               <button
                 onClick={proceed}
                 className="mt-5 w-full rounded-full bg-terracotta hover:bg-charcoal text-white font-semibold py-3 transition"

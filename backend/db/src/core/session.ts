@@ -364,6 +364,10 @@ function isPublicApi(pathname: string, method: string): boolean {
     if (/^\/catalog\/services\/[^/]+\/addons$/.test(pathname)) return true;
     if (/^\/availability(\/.+)?$/.test(pathname)) return true;
     if (/^\/pages(\/[^/]+)?$/.test(pathname)) return true;
+    // Advisory geography hint for the storefront notice; never gates anything.
+    if (pathname === '/geo') return true;
+    // Occasion bundles are catalogue content the storefront renders anonymously.
+    if (/^\/bundles(\/[^/]+)?$/.test(pathname)) return true;
     // Approved vendor pricing shown on the storefront, booked directly with
     // that vendor rather than through the marketplace's matching engine.
     if (/^\/vendor-services\/live$/.test(pathname)) return true;
@@ -372,6 +376,10 @@ function isPublicApi(pathname: string, method: string): boolean {
   // Pre-launch landing page joins the waitlist anonymously (reading the list
   // stays admin-only).
   if (method === 'POST' && pathname === '/waitlist') return true;
+
+  // Bundle page prices its running total without a session; the response is a
+  // preview computed by `priceOrder()` and never trusted back from the client.
+  if (method === 'POST' && /^\/bundles\/[^/]+\/price$/.test(pathname)) return true;
 
   // Airwallex server-to-server webhook authenticates via HMAC signature.
   if (method === 'POST' && pathname === '/payments/webhook') return true;

@@ -463,6 +463,9 @@ export default function Header() {
             <NavLink to="/" end className={({ isActive }) => `hover:text-terracotta transition ${isActive ? 'text-terracotta' : ''}`}>
               Home
             </NavLink>
+            <NavLink to="/help" className={({ isActive }) => `hover:text-terracotta transition ${isActive ? 'text-terracotta' : ''}`}>
+              Occasions
+            </NavLink>
             <NavDropdown label="Services" noPadding>
               {(close) => (
                 <ServicesMegaMenu

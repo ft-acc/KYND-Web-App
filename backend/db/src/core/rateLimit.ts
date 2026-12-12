@@ -37,6 +37,7 @@ export const API_RATE_LIMIT_POLICIES: RateLimitPolicy[] = [
   { name: 'payment-quote', method: 'POST', path: /^\/payments\/quote\/?$/, windowMs: 15 * MINUTE, max: 30 },
   { name: 'payment-intent', method: 'POST', path: /^\/payments\/create-intent\/?$/, windowMs: 15 * MINUTE, max: 10 },
   { name: 'review-create', method: 'POST', path: /^\/reviews\/?$/, windowMs: HOUR, max: 10 },
+  { name: 'bundle-price', method: 'POST', path: /^\/bundles\/[^/]+\/price\/?$/, windowMs: 15 * MINUTE, max: 60 },
   { name: 'vendor-booking', method: 'POST', path: /^\/vendor-services\/[^/]+\/book\/?$/, windowMs: 15 * MINUTE, max: 10 },
 ];
 
