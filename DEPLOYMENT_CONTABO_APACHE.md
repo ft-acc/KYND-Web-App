@@ -425,7 +425,12 @@ cd /var/www/helpr
 git pull
 
 # Backend
-cd backend/db && npm ci && npm run build && pm2 restart helpr-backend
+cd backend/db && npm ci && npm run build
+# Run pending schema migrations BEFORE the new API process starts.
+node scripts/migrate-vendor-finance.mjs --apply     # vendor finance (idempotent)
+node scripts/migrate-bundles.mjs --apply            # occasion bundles + bookings columns
+node scripts/seed-bundles.mjs                       # report only; add --apply to write
+pm2 restart helpr-backend
 
 # Frontend (storefront)
 cd /var/www/helpr && npm ci && npm run build
@@ -435,6 +440,11 @@ cd /var/www/helpr/admin && npm ci && npm run build
 
 sudo systemctl reload apache2
 ```
+
+Every migration script is idempotent, and each one only adds what is missing, so
+re-running the block on a later deploy is harmless. Skipping
+`migrate-bundles.mjs --apply` leaves `/api/bundles` empty and makes
+`POST /api/bookings` fail on the new `bookings` columns.
 
 ---
 

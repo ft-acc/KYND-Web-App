@@ -68,6 +68,24 @@ item price exactly matches the old cost-plus-markup result, then reports
 completed/cancelled/payment-linked bookings for manual review instead of
 rewriting history.
 
+An existing installation also needs the occasion-bundle tables and the new
+`bookings` columns before the API that reads them starts:
+
+```bash
+docker compose --env-file .env.docker run --rm backend node scripts/migrate-bundles.mjs
+docker compose --env-file .env.docker run --rm backend node scripts/migrate-bundles.mjs --apply
+# optional: seed the six occasion bundles + XMAS2026/CNY2027 campaign drafts
+docker compose --env-file .env.docker run --rm backend node scripts/seed-bundles.mjs
+docker compose --env-file .env.docker run --rm backend node scripts/seed-bundles.mjs --apply
+```
+
+`migrate-bundles.mjs` is idempotent and adds `bundle_id`, `bundle_slug`,
+`campaign_code`, `booking_fee`, `booking_fee_paid_at`, `bundle_discount`,
+`quote_total`, `quote_expires_at` and `quote_accepted_at` to `bookings`.
+Without it `/api/bundles` returns an empty list and `POST /api/bookings` fails
+on the unknown columns. The seed matches catalog services by name and reports
+unmatched slots instead of failing, so it is safe on any catalog state.
+
 Docker Engine + Compose v2 **and buildx** on the host (Compose refuses to build
 without the buildx plugin):
 
