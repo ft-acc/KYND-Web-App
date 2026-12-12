@@ -502,6 +502,17 @@ working.
   - Verified: `tsc --noEmit` clean (API), `vite build` clean (storefront),
     `node --check scripts/seed-bundles.mjs`. Live DB steps still unrun: dry run →
     `migrate-bundles.mjs --apply` → `seed-bundles.mjs --apply`.
+- P4-1/P4-2 authoring — **done** (bundles are created from the console now, not a
+  seed script): `backend/db/src/routes/admin-bundles.ts` at `/api/admin/bundles`
+  (`GET /`, `GET /options`, `POST /`, `PUT|PATCH|DELETE /:id`, `POST /campaigns`,
+  `PATCH /campaigns/:id`) + `superadmin/src/pages/Bundles.tsx` (`/bundles`,
+  sidebar "Occasions"). Every write calls `clearPublicBundleCache()`, so a
+  publish is live on the storefront's next request. Verified on the deployed
+  stack: options 200 (122 services / 22 subcategories), create 201, draft 404 in
+  public, publish 200, duplicate slug 409, delete 200, cache TTL expiry 404, no
+  residual rows. The seed script stays as an optional fixture. Still open:
+  P2-2/P2-3/P2-4 (consultation → quote), P4-4 occasion rail on Home,
+  P4-5/P4-6 draft categories, `BOOKING_FEE_SCOPE` sign-off (§10).
 
 **Slice 0 — Foundations (no visible change)**
 1. `campaigns`, `bundles`, `bundle_items`, `bundle_suggestions`,
